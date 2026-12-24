@@ -481,7 +481,7 @@ export function namedEffort(text: string): Effort | undefined {
     const before = said.slice(Math.max(0, m.index - 20), m.index).toLowerCase()
     if (/\b(not|no|don'?t|never|without|instead of)\b/.test(before)) continue
     // "I set Max effort to low", "max effort is ignored": a setting being described, which the judge can read.
-    if (DESCRIBED.test(said.slice(m.index + m[0].length))) continue
+    if (!/^ultrathink$/i.test(m[0]) && DESCRIBED.test(said.slice(m.index + m[0].length))) continue
     return LEVEL_OF[(m[1] ?? m[2] ?? 'xhigh').toLowerCase().replace(/\s+/, ' ')]
   }
   return undefined

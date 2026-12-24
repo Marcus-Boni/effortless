@@ -4093,6 +4093,7 @@ describe('fork fixes', () => {
     expect(namedEffort('the max effort setting is ignored')).toBeUndefined()
     expect(namedEffort('use high effort to fix this')).toBe('high')
     expect(namedEffort('set the effort to max')).toBe('max')
+    expect(namedEffort('ultrathink is there a race here?')).toBe('xhigh')
   })
 
   test('no log file is written to ~/.claude unless EFFORTLESS_LOG asks for one', async ($, on) => {
