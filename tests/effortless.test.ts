@@ -1272,7 +1272,7 @@ describe('context for the judge', () => {
 })
 
 describe('model-aware effort', () => {
-  test('the judge is told which model runs and that effort is relative to it', async ($, on) => {
+  test('the judge is told which model runs and that each model has its own effort scale', async ($, on) => {
     engine(on, {}, 'claude-sonnet-5-5')
     mock.clock(on)
     const seen: { system?: string; prompt: string }[] = []
@@ -1282,7 +1282,7 @@ describe('model-aware effort', () => {
     })
     await $.prompt.submit({ text: 'refactor the parser', wait: false, origin: { kind: 'composer' } })
     expect(seen[0].prompt).toContain('Current: sonnet')
-    expect(seen[0].system).toContain('Opus at medium does about what Sonnet does at high')
+    expect(seen[0].system).toContain('Each model has its own effort scale')
   })
 
   test('Jev gets the model in use and the same rule', async ($, on) => {
@@ -1295,7 +1295,7 @@ describe('model-aware effort', () => {
     })
     await $.prompt.submit({ text: 'refactor the parser', wait: false, origin: { kind: 'composer' } })
     expect(bodies[0].state.current_model).toBe('opus')
-    expect(bodies[0].state.task).toContain('Opus at medium does about what')
+    expect(bodies[0].state.task).toContain('Each model has its own effort scale')
   })
 })
 
@@ -4089,6 +4089,10 @@ describe('fork fixes', () => {
     expect(namedEffort('why does the spinner say "xhigh effort"?')).toBeUndefined()
     expect(namedEffort('rename `max effort` in the docs')).toBeUndefined()
     expect(namedEffort('fix the "login" bug, max effort')).toBe('max')
+    expect(namedEffort('I set Max effort to low, but subagents still run at medium')).toBeUndefined()
+    expect(namedEffort('the max effort setting is ignored')).toBeUndefined()
+    expect(namedEffort('use high effort to fix this')).toBe('high')
+    expect(namedEffort('set the effort to max')).toBe('max')
   })
 
   test('no log file is written to ~/.claude unless EFFORTLESS_LOG asks for one', async ($, on) => {
@@ -4101,5 +4105,37 @@ describe('fork fixes', () => {
     await $.ui.mount(DESK_BAND).catch(() => undefined)
     await $.prompt.submit({ text: 'what is this folder called?', wait: false, origin: { kind: 'composer' } })
     expect(wrote.filter(p => p.includes('effortless-render'))).toEqual([])
+  })
+
+  test('ultrathink runs its turn at xhigh and leaves Auto on', async ($, on) => {
+    engine(on)
+    const asked = judgeSays(on, '{"model":"opus","effort":"low","why":"simple"}')
+    const sent = recordSteps(on)
+    await $.prompt.submit({ text: 'what is this folder called?', wait: false, origin: { kind: 'composer' } })
+    await step($, 'medium')
+    await $.prompt.submit({ text: 'ultrathink why does the relay drop messages?', wait: false, origin: { kind: 'composer' } })
+    await step($, 'xhigh')
+    await $.prompt.submit({ text: 'and what is that file called?', wait: false, origin: { kind: 'composer' } })
+    await step($, 'medium')
+    expect(sent.map(s => s.effort)).toEqual(['low', 'xhigh', 'low'])
+    expect(asked.length).toBe(2)
+  })
+
+  test('an effort picked in the app holds for this chat; the next one starts on Auto', async ($, on) => {
+    engine(on)
+    judgeSays(on, '{"model":"opus","effort":"low","why":"simple"}')
+    on('session.start', (_$, e) => ({ cwd: e.cwd }) as never)
+    const sent = recordSteps(on)
+    // Off and on again, so the store holds the person's own choice: on.
+    await $.command.run({ command: 'effortless', args: 'auto' })
+    await $.command.run({ command: 'effortless', args: 'auto' })
+    await step($, 'medium')
+    await step($, 'high')
+    await $.prompt.submit({ text: 'what is this folder called?', wait: false, origin: { kind: 'composer' } })
+    await step($, 'high')
+    await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true } as never)
+    await $.prompt.submit({ text: 'and what is that file called?', wait: false, origin: { kind: 'composer' } })
+    await step($, 'high')
+    expect(sent.map(s => s.effort)).toEqual(['medium', 'high', 'high', 'low'])
   })
 })

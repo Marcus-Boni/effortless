@@ -359,17 +359,22 @@ Models, cheapest first:
 - opus: hard debugging, architecture, large refactors, careful reviews.
 - fable: the hardest long-horizon or research-level work.
 
-Effort: low for quick answers, medium for normal work, high for hard problems, xhigh or max only for very hard ones.
+Effort, by what the work needs:
+- low: a quick exchange, or a small change the person can check at a glance: a question, a rename, a one-line edit.
+- medium: day-to-day work: a new feature, a bug fix, a code review, an edit across a few files. It is the default: leave it only for a reason.
+- high: mistakes are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the person says the last attempt was wrong or incomplete.
+- xhigh: a long, difficult investigation or build the person leaves running.
+- max: only when asked for, or for the hardest work done with nobody watching.
 
-Effort is relative to the model in use ("Current" names it): a stronger model needs less effort for the same job. Opus at medium does about what Sonnet does at high, and Fable is stronger again. So for one and the same task pick one step lower on Opus than on Sonnet, and lower still on Fable; on Sonnet, go one step higher for hard work than you would on Opus.
+Each model has its own effort scale, so the same level name is not the same amount of thinking on another model. On Opus, medium already finds and fixes hard bugs in a large codebase, and low holds up well on small and clearly specified work. On Sonnet, low checks its work less and high helps more: use low only for answers and trivial edits, and high for a bug of unknown cause or work with many edge cases.
 
-Judge the SCOPE and the amount of work, not whether it is code. A short message can ask for a lot: "go through my whole drive and clean it up", "review the entire repo", "migrate everything" are big, multi-step, tool-heavy jobs where mistakes are costly: never low, usually high. Low is only for answers that need no tools and no planning.
+Judge the SCOPE and the amount of work, not whether it is code. A short message can ask for a lot: "go through my whole drive and clean it up", "review the entire repo", "migrate everything" are big, multi-step, tool-heavy jobs where mistakes are costly: never low, usually high. Low is for work that needs no planning.
 
 If the message answers a question in the assistant's last reply (picks an option, says which one, confirms a plan), judge only the work that answer starts, as the reply describes it, not the length of the answer and not the work done before the question: "B" can mean "build the complicated section B" (high), while "yes" or "no" to one small action ("should I archive this?", "delete the old ones too?") is low, and picking a value for one setting (a log level, a colour, a font) is low. But picking which way to build something ("option 1", "the same shapes", "B") starts that build: judge the build. Approving a whole plan or several steps takes the effort of that plan. A plain "yes", "ok" or "do it" after "Is that OK? Then I'll build X" or "Should I build X?" approves building X: judge X, not the word.
 
 A message that pushes back on, corrects or adds to a plan or claim under discussion continues that work: keep at least the effort that work had, never drop to low for it. Thanks, praise or a closing remark with no new request is low. A question about how to do something, or about effort itself, that needs no tools is low.
 
-If the person asks for deep thought ("think hard", "ultrathink", "be thorough"), pick at least high; if they ask for a quick answer, pick low.
+If the person asks for deep thought ("think hard", "be thorough"), pick at least high; if they ask for a quick answer, pick low.
 
 If the message is a short follow-up to ongoing work ("yes", "go", "ok", "continue", or the same in any language), keep the current pair.
 
@@ -422,11 +427,11 @@ function lastAssistantText(messages: readonly { role: string; text: string }[]):
 
 // Jev answers typed questions with probabilities; these are the options it picks between.
 const JEV_EFFORTS: Record<Effort, string> = {
-  low: 'quick answer, no tools, no planning',
-  medium: 'normal work: a few tool calls or edits',
-  high: 'hard or large multi-step job: many tool calls, costly mistakes',
-  xhigh: 'very hard: a long investigation',
-  max: 'the hardest research-level work',
+  low: 'a quick exchange, or a small change checked at a glance: a question, a rename, a one-line edit',
+  medium: 'day-to-day work: a new feature, a bug fix, a code review, an edit across a few files',
+  high: 'mistakes are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the last attempt was wrong or incomplete',
+  xhigh: 'a long, difficult investigation or build the person leaves running',
+  max: 'the hardest work, done with nobody watching',
 }
 const JEV_MODELS: Record<ModelKey, string> = {
   haiku: 'trivial questions, lookups, renames, chit-chat',
@@ -438,13 +443,15 @@ const JEV_TASK =
   'Choose the reasoning effort (and model) an agentic assistant should use for the next user message. It reads files, ' +
   'runs tools and edits things, not only code. Pick the cheapest that still does the job well. Judge the scope and the ' +
   'amount of work, not whether it is code: "go through my whole drive and clean it up" is a big tool-heavy job. ' +
-  'Effort is relative to current_model: a stronger model needs less for the same job. Opus at medium does about what ' +
-  'Sonnet does at high, so for one task pick one step lower on Opus than on Sonnet. ' +
+  'Medium is the default: leave it only for a reason. Each model has its own effort scale: on opus, medium already ' +
+  'finds and fixes hard bugs in a large codebase, and low holds up well on small and clearly specified work; on sonnet, ' +
+  'low checks its work less and high helps more, so use low only for answers and trivial edits, and high for a bug of ' +
+  'unknown cause or work with many edge cases. ' +
   'A short follow-up ("yes", "go", "ok", in any language) keeps the current effort. When the message answers a ' +
   "question in the assistant's last reply (picks an option), judge only the work that answer starts, not its length and " +
   'not the work before the question: yes/no to one small action, or picking a value for one setting (a log level, a colour), is low; picking which way to build something starts that build, so judge the build; ' +
   'approving a whole plan takes the effort of that plan; a plain yes to "Then I will build X" means judge X. Pushing back on or adding to a plan under discussion continues that work: keep its effort, never low. Thanks or a closing remark with no new request is low. A ' +
-  'question about how to do something that needs no tools is low. "think hard", "ultrathink" or "be thorough" means ' +
+  'question about how to do something that needs no tools is low. "think hard" or "be thorough" means ' +
   'at least high; "quick question" means low.'
 
 /** The skill or custom command a typed "/name args" runs, or nothing for the app's own commands and effortless's. */
@@ -457,13 +464,15 @@ async function typedSkill($: EngineInterface, text: string): Promise<{ name: str
 }
 
 const LEVEL_WORD = '(low|medium|high|xhigh|x-high|extra[- ]high|max|maximum)'
-const NAMED_LEVEL = new RegExp(`\\b${LEVEL_WORD}\\s+effort\\b|\\beffort(?:\\s+level)?\\s*(?:[:=]|to|at|of|on)?\\s*${LEVEL_WORD}\\b|\\bxhigh\\b`, 'gi')
+const NAMED_LEVEL = new RegExp(`\\b${LEVEL_WORD}\\s+effort\\b|\\beffort(?:\\s+level)?\\s*(?:[:=]|to|at|of|on)?\\s*${LEVEL_WORD}\\b|\\bxhigh\\b|\\bultrathink\\b`, 'gi')
+const DESCRIBED = new RegExp(`^\\s*(?:(?:to|at|:|=)\\s*${LEVEL_WORD}\\b|(?:is|was|setting|option|slider)\\b)`, 'i')
 const LEVEL_OF: Record<string, Effort> = { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', 'x-high': 'xhigh', 'extra high': 'xhigh', 'extra-high': 'xhigh', max: 'max', maximum: 'max' }
 
 /**
  * The level a prompt asks for by name ("max effort", "effort: high", "xhigh"), or nothing. The word effort must sit
  * beside the level, so "a medium sized image" names nothing, and "don't use max effort" is a no. A named level runs
- * without the judge: effort-auto found Haiku also calls prompts that only describe hard work "named".
+ * without the judge: effort-auto found Haiku also calls prompts that only describe hard work "named". "ultrathink" is
+ * Claude Code's own keyword for one turn at xhigh.
  */
 export function namedEffort(text: string): Effort | undefined {
   // A level inside code or quotes is being talked about, not asked for.
@@ -471,6 +480,8 @@ export function namedEffort(text: string): Effort | undefined {
   for (const m of said.matchAll(NAMED_LEVEL)) {
     const before = said.slice(Math.max(0, m.index - 20), m.index).toLowerCase()
     if (/\b(not|no|don'?t|never|without|instead of)\b/.test(before)) continue
+    // "I set Max effort to low", "max effort is ignored": a setting being described, which the judge can read.
+    if (DESCRIBED.test(said.slice(m.index + m[0].length))) continue
     return LEVEL_OF[(m[1] ?? m[2] ?? 'xhigh').toLowerCase().replace(/\s+/, ' ')]
   }
   return undefined
@@ -4265,20 +4276,23 @@ Saved to ${out}.md and .json` }
     if (e.agentId === undefined && typeof e.effort === 'string') {
       const seen = e.effort
       const isFirst = engineEffort === undefined
-      const isByPerson = !isFirst && seen !== engineEffort
-      engineEffort = seen
+      // "ultrathink" makes the app lift that one turn to xhigh by itself: not a pick of the person's.
+      const chosen = await read($, pick)
+      const isLifted = seen === 'xhigh' && chosen?.by === 'named' && chosen.effort === 'xhigh'
+      const isByPerson = !isFirst && !isLifted && seen !== engineEffort
+      if (!isLifted) engineEffort = seen
       // The first effort seen is the app's setting; a change the mod did not make is the person's.
-      if (isFirst || isByPerson) await update($, appEffort, () => seen)
+      if (!isLifted && (isFirst || isByPerson)) await update($, appEffort, () => seen)
       // A new chat with Auto off starts from the pick kept from the last chat; the effort the app is on now is the
       // person's (they may have set it before this first prompt), so it wins. A pick made in this chat stays.
       const takesApp = isFirst && pickCarried && !(await read($, isAuto)) && (await read($, pick))?.effort !== seen
       if (isByPerson || takesApp) {
+        // This chat only: the next one starts on Auto again. The Auto button is what turns it off for good.
         await update($, isAuto, () => false)
-        await $.store.set('isAuto', false)
         await choose($, { model: await sessionModel($), effort: seen, why: 'your pick in the app', by: 'manual' })
         void proof($, `request ${e.index}: you set effort ${seen} yourself, Auto off`)
         // The app has no event for its effort picker: this is the first request after the pick, so say it plainly.
-        $.ui.toast(`effortless: Auto is off. You picked ${EFFORT_LABELS[seen as Effort] ?? seen}; turn Auto on to hand it back.`)
+        $.ui.toast(`effortless: Auto is off. You picked ${EFFORT_LABELS[seen as Effort] ?? seen} for this chat; turn Auto on to hand it back.`)
         return yield* send(e)
       }
     }
