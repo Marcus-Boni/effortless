@@ -47,6 +47,7 @@ export type SettingsDraft = {
   judge?: string
   handoffAfter?: string
   handoffSkill?: string
+  effortRules?: string
   customUrl?: string
   customModel?: string
   /** Comma-separated parts switched off: handoff, cold, swamp, hot, down. */

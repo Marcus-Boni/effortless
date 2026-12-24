@@ -1165,7 +1165,7 @@ describe('judge choice (plugin settings)', () => {
       typesafeKey: '',
       handoffSkill: '',
       handoffAfter: 'continue',
-      bias: 0,
+      bias: 0, rules: '',
       floor: 'low',
       ceiling: 'max',
       hide: ['reason'],
@@ -1296,6 +1296,26 @@ describe('model-aware effort', () => {
     await $.prompt.submit({ text: 'refactor the parser', wait: false, origin: { kind: 'composer' } })
     expect(bodies[0].state.current_model).toBe('opus')
     expect(bodies[0].state.task).toContain('Each model has its own effort scale')
+    expect(JSON.stringify(bodies[0])).not.toContain('own effort rules')
+  })
+
+  test("the person's own effort rules reach both judges", { options: { effortRules: 'A new feature: high.' } } as never, async ($, on) => {
+    engine(on, { TYPESAFE_API_KEY: 'k' }, 'claude-opus-5-5')
+    mock.clock(on)
+    const bodies: Record<string, any>[] = []
+    const systems: string[] = []
+    on('http.fetch', (_$, e) => {
+      bodies.push(JSON.parse(String(e.init?.body)))
+      return { value: { status: 500, ok: false, headers: {}, text: '' } }
+    })
+    on('model.complete', (_$, e) => {
+      systems.push(String(e.system))
+      return { value: { isAnswered: true as const, text: '{"model":"opus","effort":"high","why":"x"}', usage: USAGE } }
+    })
+    await $.prompt.submit({ text: 'build the export screen', wait: false, origin: { kind: 'composer' } })
+    expect(bodies[0].state.task).toContain('A new feature: high.')
+    expect(bodies[0].questions.effort.instructions).toContain('A new feature: high.')
+    expect(systems[0]).toContain('A new feature: high.')
   })
 })
 

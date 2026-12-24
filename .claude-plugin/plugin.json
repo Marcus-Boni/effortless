@@ -1,6 +1,6 @@
 {
   "name": "effortless",
-  "version": "1.72.1-fork.4",
+  "version": "1.72.1-fork.5",
   "author": {
     "name": "HeyCubit",
     "url": "https://github.com/HeyCubit"
@@ -55,6 +55,12 @@
         "1",
         "2"
       ]
+    },
+    "effortRules": {
+      "type": "string",
+      "title": "Your effort rules (optional)",
+      "description": "In your own words, which work gets which effort, e.g. \"A new feature: high. Bug fixes: medium.\" The judge follows them over its own rubric. Empty: the rubric alone.",
+      "default": ""
     },
     "effortFloor": {
       "type": "string",

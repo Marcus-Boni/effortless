@@ -624,6 +624,8 @@ export type JudgeConfig = {
   handoffAfter: HandoffAfter
   /** The effort slider, -2 (cheaper) to 2 (smarter): tips the judge's close calls that way. */
   bias: number
+  /** The person's own words on which work gets which effort; they win over the judge's rubric. Empty: the rubric alone. */
+  rules: string
   /** Auto never goes below this effort. */
   floor: Effort
   /** Auto never goes above this effort. */
@@ -664,6 +666,7 @@ let config: JudgeConfig = {
   handoffSkill: '',
   handoffAfter: 'continue',
   bias: 0,
+  rules: '',
   floor: 'low',
   ceiling: 'max',
   hide: ['reason'],
@@ -688,6 +691,7 @@ export function readConfig(options: unknown): JudgeConfig {
     handoffSkill: str(o.handoffSkill).replace(/^\//, ''),
     handoffAfter: (['confirm', 'copy'] as const).find(a => a === str(o.handoffAfter)) ?? 'continue',
     bias: Math.max(-2, Math.min(2, Math.round(Number(str(o.effortBias)) || 0))),
+    rules: str(o.effortRules).slice(0, 1000),
     floor: EFFORTS.includes(str(o.effortFloor) as Effort) ? (str(o.effortFloor) as Effort) : 'low',
     ceiling: EFFORTS.includes(str(o.effortCeiling) as Effort) ? (str(o.effortCeiling) as Effort) : 'max',
     swampAt: SWAMP_STEPS.includes(Number(str(o.swampAt)) as (typeof SWAMP_STEPS)[number]) ? Number(str(o.swampAt)) : 70,
@@ -740,6 +744,9 @@ async function haikuAfter($: EngineInterface, jev: Judged, prompt: string, curre
   return haiku.verdict ? { verdict: haiku.verdict, tokens: haiku.tokens + jev.tokens } : jev
 }
 
+/** The person's own effort rules, added to what a judge reads; nothing when they wrote none. */
+const ownRules = () => (config.rules ? `\n\nThe person's own effort rules. Where one fits the message, it wins over everything above:\n${config.rules}` : '')
+
 /** Jev on TypeSafe: an answer, or nothing when it fails, is unsure of its own format or takes too long. */
 async function askJev($: EngineInterface, key: string, prompt: string, current: Pick | null, context: string): Promise<Judged | undefined> {
   try {
@@ -751,14 +758,14 @@ async function askJev($: EngineInterface, key: string, prompt: string, current: 
         body: JSON.stringify({
           model: 'jev-latest',
           state: {
-            task: JEV_TASK,
+            task: JEV_TASK + ownRules(),
             current_model: current?.model ?? null,
             current_effort: current?.effort ?? null,
             recent_conversation: context,
             next_message: prompt.slice(0, 4000),
           },
           questions: {
-            effort: { type: 'choice', instructions: 'Which effort fits the next message?', criteria: JEV_EFFORTS },
+            effort: { type: 'choice', instructions: `Which effort fits the next message?${ownRules()}`, criteria: JEV_EFFORTS },
             model: { type: 'choice', instructions: 'Which model fits the next message?', criteria: JEV_MODELS },
           },
         }),
@@ -823,7 +830,7 @@ async function testJudge($: EngineInterface, judgeKind: string, draftKey: string
 async function askHaiku($: EngineInterface, prompt: string, current: Pick | null, context: string): Promise<Judged> {
   const used = lastContext && lastContext.window ? `Context used: ${Math.round(lastContext.percent)}% of the window` : ''
   const asked = [judgeQuestion(prompt, current, context), used].filter(Boolean).join('\n\n')
-  const ask = (model: string) => $.model.complete({ model, system: JUDGE_SYSTEM, prompt: asked, maxTokens: 160, effort: 'low', timeoutMs: 6000 })
+  const ask = (model: string) => $.model.complete({ model, system: JUDGE_SYSTEM + ownRules(), prompt: asked, maxTokens: 160, effort: 'low', timeoutMs: 6000 })
   // Haiku 5.5 by name: Claude Code builds that predate it map the plain alias to Haiku 4.5, at ten times the price.
   // Where 5.5 does not answer, the alias stands in.
   let r = await ask(COMPACT_MODEL)
@@ -1845,6 +1852,7 @@ const ICON_SHOW = '◉'
 const SETTING_FIELDS = {
   judge: 'judge',
   bias: 'effortBias',
+  rules: 'effortRules',
   floor: 'effortFloor',
   ceiling: 'effortCeiling',
   handoffAfter: 'handoffAfter',
@@ -1876,6 +1884,7 @@ async function saveSetting($: EngineInterface, field: keyof typeof SETTING_FIELD
   const raw: Record<string, unknown> = {
     judge: config.judge,
     effortBias: String(config.bias),
+    effortRules: config.rules,
     effortFloor: config.floor,
     effortCeiling: config.ceiling,
     handoffAfter: config.handoffAfter,

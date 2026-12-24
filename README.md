@@ -95,6 +95,8 @@ new version in the chat you pressed it in, with nothing to type.
 | **Compact** | compacts the chat. It turns into a glowing **Handoff** when Haiku says a fresh chat would pay off, with Compact as quiet text beside it. Set Settings → Handoff → Handoff button to **Always** to keep Handoff on the bar |
 | **⚙** | settings |
 
+Work that deserves more (or less) than the judge gives it? Write it in your own words in the plugin option `effortRules`, e.g. `A new feature: high. Bug fixes: medium.` Both judges follow it over their own rubric.
+
 Prefer it quiet? Settings → Customize has a **Minimal** look with no bar. It also sets the **Appearance** (match Claude Code, dark or light) and the **Theme** (violet, Claude orange or cherry blossom).
 
 ### When a chat gets heavy
