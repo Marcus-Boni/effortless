@@ -361,12 +361,12 @@ Models, cheapest first:
 
 Effort, by what the work needs:
 - low: a quick exchange, or a small change the person can check at a glance: a question, a rename, a one-line edit.
-- medium: day-to-day work: a new feature, a bug fix, a code review, an edit across a few files. It is the default: leave it only for a reason.
-- high: mistakes are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the person says the last attempt was wrong or incomplete.
+- medium: day-to-day work with a clear scope: a new feature, a code review, an edit across a few files. It is the default: leave it only for a reason.
+- high: checking the result matters or edge cases are likely: a bug fix in existing code (a typo or a wrong word is low), mistakes that are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the person says the last attempt was wrong or incomplete.
 - xhigh: a long, difficult investigation or build the person leaves running.
 - max: only when asked for, or for the hardest work done with nobody watching.
 
-Each model has its own effort scale, so the same level name is not the same amount of thinking on another model. On Opus, medium already finds and fixes hard bugs in a large codebase, and low holds up well on small and clearly specified work. On Sonnet, low checks its work less and high helps more: use low only for answers and trivial edits, and high for a bug of unknown cause or work with many edge cases.
+Each model has its own effort scale, so the same level name is not the same amount of thinking on another model. On Opus, low holds up well on small and clearly specified work. On Sonnet, low checks its work less and high helps more: use low only for answers and trivial edits.
 
 Judge the SCOPE and the amount of work, not whether it is code. A short message can ask for a lot: "go through my whole drive and clean it up", "review the entire repo", "migrate everything" are big, multi-step, tool-heavy jobs where mistakes are costly: never low, usually high. Low is for work that needs no planning.
 
@@ -428,8 +428,8 @@ function lastAssistantText(messages: readonly { role: string; text: string }[]):
 // Jev answers typed questions with probabilities; these are the options it picks between.
 const JEV_EFFORTS: Record<Effort, string> = {
   low: 'a quick exchange, or a small change checked at a glance: a question, a rename, a one-line edit',
-  medium: 'day-to-day work: a new feature, a bug fix, a code review, an edit across a few files',
-  high: 'mistakes are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the last attempt was wrong or incomplete',
+  medium: 'day-to-day work with a clear scope: a new feature, a code review, an edit across a few files',
+  high: 'checking matters or edge cases are likely: a bug fix in existing code (not a typo), mistakes that are costly or hard to spot (money, permissions, a data migration, a security review), a very large job, or the last attempt was wrong or incomplete',
   xhigh: 'a long, difficult investigation or build the person leaves running',
   max: 'the hardest work, done with nobody watching',
 }
@@ -443,10 +443,9 @@ const JEV_TASK =
   'Choose the reasoning effort (and model) an agentic assistant should use for the next user message. It reads files, ' +
   'runs tools and edits things, not only code. Pick the cheapest that still does the job well. Judge the scope and the ' +
   'amount of work, not whether it is code: "go through my whole drive and clean it up" is a big tool-heavy job. ' +
-  'Medium is the default: leave it only for a reason. Each model has its own effort scale: on opus, medium already ' +
-  'finds and fixes hard bugs in a large codebase, and low holds up well on small and clearly specified work; on sonnet, ' +
-  'low checks its work less and high helps more, so use low only for answers and trivial edits, and high for a bug of ' +
-  'unknown cause or work with many edge cases. ' +
+  'Medium is the default: leave it only for a reason. Each model has its own effort scale: on opus, low holds up ' +
+  'well on small and clearly specified work; on sonnet, low checks its work less and high helps more, so use low only ' +
+  'for answers and trivial edits. Fixing a bug in existing code is high; a typo or a wrong word is low. ' +
   'A short follow-up ("yes", "go", "ok", in any language) keeps the current effort. When the message answers a ' +
   "question in the assistant's last reply (picks an option), judge only the work that answer starts, not its length and " +
   'not the work before the question: yes/no to one small action, or picking a value for one setting (a log level, a colour), is low; picking which way to build something starts that build, so judge the build; ' +
@@ -3407,8 +3406,10 @@ async function dashboardBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) 
                 <Box position="absolute" top={0} bottom={0} left={0} right={0} alignItems="center" justifyContent="center">
                   <Text color={handoffLook(handoffLevel()).label} hover={{ scope: 'handoff', color: handoffLook(handoffLevel(), true).label }}>{handoffSlot() ? 'Handoff' : 'Compact'}</Text>
                 </Box>
-                <Box position="absolute" top={0} bottom={0} left={0} right={0} alignItems="center" justifyContent="center">
-                  <Button key="dash-handoff" plain label={' '.repeat(14)} hover={{ scope: 'handoff', backgroundColor: '#00000000' }} onPress={() => (handoffSlot() ? openHandoffBar($) : openCompact($, e))} />
+                <Box position="absolute" top={0} bottom={0} left={0} right={0} flexDirection="row" alignItems="center" justifyContent="center" overflow="hidden">
+                  <Box flexShrink={0}>
+                    <Button key="dash-handoff" plain label={' '.repeat(14)} hover={{ scope: 'handoff', backgroundColor: '#00000000' }} onPress={() => (handoffSlot() ? openHandoffBar($) : openCompact($, e))} />
+                  </Box>
                 </Box>
               </Box>
             </Box>
@@ -3536,8 +3537,11 @@ async function dashboardBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) 
           <Box key="dash-auto-switch" position="relative" flexDirection="row" alignItems="center" gap={1} paddingX={1}>
             <Svg source={autoSwitchSvg(v.auto, nowMs - autoFlipAt)} alt={v.auto ? 'Auto on' : 'Auto off'} width={26} height={15} />
             <Text color={v.auto ? DASH_TEXT : DASH_DIM}>Auto</Text>
-            <Box position="absolute" top={0} bottom={0} left={0} right={0} alignItems="center" justifyContent="center">
-              <Button key="dash-auto" plain label={' '.repeat(24)} onPress={() => toggleAutoEffort($)} />
+            {/* Clipped and not shrunk, as on the settings cards: a shrunk button cuts its blank label to "\u2026". */}
+            <Box position="absolute" top={0} bottom={0} left={0} right={0} flexDirection="row" alignItems="center" justifyContent="center" overflow="hidden">
+              <Box flexShrink={0}>
+                <Button key="dash-auto" plain label={' '.repeat(24)} onPress={() => toggleAutoEffort($)} />
+              </Box>
             </Box>
           </Box>
         ) : null}
@@ -3548,8 +3552,10 @@ async function dashboardBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) 
           // wide as its box, so the box keeps a cell of padding each side of the cog for the hover box.
           <Box key="dash-settings-icon" position="relative" alignItems="center" justifyContent="center" paddingX={1}>
             <Svg source={settingsSvg(DASH_TEXT)} alt="Settings" width={14} height={14} />
-            <Box position="absolute" top={0} bottom={0} left={0} right={0} alignItems="center" justifyContent="center">
-              {buttons[buttons.length - 1]}
+            <Box position="absolute" top={0} bottom={0} left={0} right={0} flexDirection="row" alignItems="center" justifyContent="center" overflow="hidden">
+              <Box flexShrink={0}>
+                {buttons[buttons.length - 1]}
+              </Box>
             </Box>
           </Box>
         ) : null}

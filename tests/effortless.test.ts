@@ -3123,6 +3123,17 @@ describe('dashboard', () => {
     expect(await drawn(band)).toContain('"children":["18%"]')
     expect(await band.find({ key: 'dash-auto' })).toBeDefined()
     expect(await band.find({ key: 'dash-settings' })).toBeDefined()
+    // The blank click covers do not shrink: a shrunk one cuts its label to an ellipsis over the word.
+    const covers: string[] = []
+    const walk = (node: any, isHeld: boolean): void => {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) return node.forEach(n => walk(n, isHeld))
+      if (typeof node.props?.label === 'string' && /^\u00a0+$/.test(node.props.label)) covers.push(`${node.props.key ?? node.key}:${isHeld}`)
+      for (const child of [node.children, node.props?.children]) walk(child, node.props?.flexShrink === 0)
+    }
+    walk(await band.drawn(), false)
+    expect(covers.length).toBeGreaterThan(0)
+    expect(covers.filter(c => c.endsWith('false'))).toEqual([])
     // A drawn icon on desktop, not the word.
     expect(await band.find({ key: 'dash-settings-icon' })).toBeDefined()
     expect(await drawn(band)).not.toContain('"label":"Settings"')
