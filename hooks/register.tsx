@@ -529,9 +529,11 @@ export function parseJevKey(text: string): string | undefined {
 }
 
 /**
- * Jev's answer as a verdict. Below even odds on the effort it is unsure, and an unsure call keeps the
- * current effort: that is what a "go" between two steps of work should do.
+ * Jev's answer as a verdict. Under JEV_SURE it is unsure and Haiku makes the call; with no Haiku the current effort
+ * stays: that is what a "go" between two steps of work should do. In the 2026-12-23 bench 3 of its 5 misses sat under
+ * 60%, all too high, on prompts Haiku got right.
  */
+const JEV_SURE = 0.65
 const UNSURE = 'unsure, keeping'
 export function parseJevAnswer(text: string, current: Pick | null): { model: ModelKey; effort: Effort; why: string; sure?: number } | undefined {
   let json: Record<string, unknown>
@@ -547,7 +549,7 @@ export function parseJevAnswer(text: string, current: Pick | null): { model: Mod
   if (!effort || !EFFORTS.includes(effort)) return undefined
   const model = MODELS.find(m => m.key === answers?.model?.choice)?.key ?? current?.model ?? 'sonnet'
   const sure = answers?.effort?.confidence ?? answers?.effort?.probabilities?.[effort]
-  if (current && typeof sure === 'number' && sure < 0.5) return { model, effort: current.effort, why: UNSURE, sure }
+  if (current && typeof sure === 'number' && sure < JEV_SURE) return { model, effort: current.effort, why: UNSURE, sure }
   if (typeof sure !== 'number') return { model, effort, why: '' }
   return { model, effort, why: `${Math.round(sure * 100)}% sure`, sure }
 }
@@ -4311,7 +4313,10 @@ Saved to ${out}.md and .json` }
     // the app's own was set in the subagent's definition: it stays.
     if (e.agentId !== undefined) {
       if (p.by === 'manual') return yield* send(e)
-      if (engineEffort !== undefined && e.effort !== undefined && e.effort !== engineEffort) return yield* send(e)
+      if (engineEffort !== undefined && e.effort !== undefined && e.effort !== engineEffort) {
+        if (e.index === 0) void proof($, `subagent ${e.agentId} (${e.model}): keeps its own effort ${e.effort}`)
+        return yield* send(e)
+      }
       const floor = helperFloor(config.floor, config.ceiling)
       const effort = EFFORTS.indexOf(p.effort) < EFFORTS.indexOf(floor) ? floor : p.effort
       if (e.index === 0) void proof($, `subagent ${e.agentId} (${e.model}): effort ${e.effort ?? 'none'} -> ${effort}, the turn's`)

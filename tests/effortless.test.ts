@@ -701,6 +701,8 @@ describe('helpers', () => {
     const current = { model: 'opus' as const, effort: 'high' as const, why: '', by: 'manual' as const }
     expect(parseJevAnswer(jevReply('low', 0.9), current)?.effort).toBe('low')
     expect(parseJevAnswer(jevReply('low', 0.4), current)?.effort).toBe('high')
+    expect(parseJevAnswer(jevReply('low', 0.6), current)?.effort).toBe('high')
+    expect(parseJevAnswer(jevReply('low', 0.65), current)?.effort).toBe('low')
     expect(parseJevAnswer(jevReply('low', 0.4), null)?.effort).toBe('low')
     expect(parseJevAnswer(jevReply('turbo'), current)).toBeUndefined()
     expect(parseJevAnswer('nope', current)).toBeUndefined()
