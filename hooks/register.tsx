@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, ModelForkResult, Register, RenderInput } from 'claude-code'
+import type { EngineInterface, ModelForkResult, Register, RenderElement, RenderInput } from 'claude-code'
 
 import type { AgentRec, Effort, HandoffAfter, HandoffChoice, ModelKey, Pick, SettingsDraft, Spent } from '../types'
 import { agentsPane, demoAgents, demoFiles, demoSteps, importsOf, relPath, toolLine, touchOf, withTouch, withWaits } from './agents'
@@ -11,18 +11,22 @@ import { PILL_H, stepsFromTodos, thinkingSvg, THINK_W, withTaskCreated, withTask
 // The ladders the two sliders walk, cheapest first.
 export const MODELS: { key: ModelKey; label: string; long: string; id: string }[] = [
   { key: 'haiku', label: 'Haiku', long: 'Haiku 5.5', id: 'claude-haiku-5-5' },
-  { key: 'sonnet', label: 'Sonnet', long: 'Sonnet 5.5', id: 'claude-sonnet-5-5' },
-  { key: 'opus', label: 'Opus', long: 'Opus 5.5', id: 'claude-opus-5-5' },
-  { key: 'fable', label: 'Fable', long: 'Fable 5.1', id: 'claude-fable-5-1' },
+  { key: 'sonnet', label: 'Sonnet', long: 'Sonnet 5.6', id: 'claude-sonnet-5-6' },
+  { key: 'opus', label: 'Opus', long: 'Opus 5.6', id: 'claude-opus-5-6' },
+  { key: 'fable', label: 'Fable', long: 'Fable 5.2', id: 'claude-fable-5-2' },
 ]
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 // What one token costs relative to an uncached input token, the same ratios on every Claude model. Measured over
 // 80k requests of real Claude Code use, cache reads are about 76% of a session's cost, cache writes 16% and output 8%: effort
 // mostly changes how many tool calls a prompt makes, not what one answer writes, so all four are counted.
 const WEIGHT = { input: 1, write: 1.25, read: 0.1, out: 5 }
-// Changing effort between two requests keeps the prompt cache on these models only. On Fable 5.1 and older Opus
-// the next request rewrote 56-100% of the cache (measured), which costs more than any effort can save.
-export const cacheSafe = (modelId: string) => /(opus|sonnet)-5-5/.test(modelId)
+// Changing effort between two requests keeps the prompt cache from Opus/Sonnet 5.5 and Fable 5.2 on (measured on 5.6 and
+// 5.2), so a new model needs no edit here. On older Opus the next request rewrites most of the cache, which costs more
+// than any effort can save.
+export const cacheSafe = (modelId: string) => {
+  const m = /(opus|sonnet|fable)-(\d+)-(\d{1,2})(?!\d)/.exec(modelId)
+  return m !== null && Number(m[2]) * 100 + Number(m[3]) >= (m[1] === 'fable' ? 502 : 505)
+}
 // The accent the effort in the footer is written in: the brand violet, or Claude orange when the theme says so.
 let ACCENT = accent()
 /** Takes the theme the settings name; the accent and every drawing follow it. */
@@ -403,9 +407,9 @@ async function recentContext($: EngineInterface): Promise<string> {
 
 /** The context text from the conversation so far: the last user message, short, and the assistant's last reply's end. */
 export function contextFrom(messages: readonly { role: string; text: string }[]): string {
-  const lastUser = [...messages].reverse().find(m => m.role === 'user')
+  const lastUser = [...messages].reverse().find(m => m.role === 'user' && userText(m.text))
   const lastAssistant = lastAssistantText(messages)
-  return [lastUser ? `user: ${lastUser.text.slice(0, 400)}` : '', lastAssistant ? `assistant: ${lastAssistant.slice(-2000)}` : '']
+  return [lastUser ? `user: ${userText(lastUser.text).slice(0, 400)}` : '', lastAssistant ? `assistant: ${lastAssistant.slice(-2000)}` : '']
     .filter(Boolean)
     .join('\n')
 }
@@ -462,8 +466,10 @@ const LEVEL_OF: Record<string, Effort> = { low: 'low', medium: 'medium', high: '
  * without the judge: effort-auto found Haiku also calls prompts that only describe hard work "named".
  */
 export function namedEffort(text: string): Effort | undefined {
-  for (const m of text.matchAll(NAMED_LEVEL)) {
-    const before = text.slice(Math.max(0, m.index - 20), m.index).toLowerCase()
+  // A level inside code or quotes is being talked about, not asked for.
+  const said = text.replace(/```[\s\S]*?(```|$)|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/g, ' ')
+  for (const m of said.matchAll(NAMED_LEVEL)) {
+    const before = said.slice(Math.max(0, m.index - 20), m.index).toLowerCase()
     if (/\b(not|no|don'?t|never|without|instead of)\b/.test(before)) continue
     return LEVEL_OF[(m[1] ?? m[2] ?? 'xhigh').toLowerCase().replace(/\s+/, ' ')]
   }
@@ -484,6 +490,11 @@ export function isFollowUp(text: string): boolean {
 export function endsOnQuestion(context: string): boolean {
   const reply = context.split('\nassistant: ').pop() ?? ''
   return context.includes('assistant: ') && reply.slice(-400).includes('?')
+}
+
+/** The person's own words: the <system-reminder> blocks the desktop app puts in front of the message taken out. */
+export function userText(text: string): string {
+  return text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim()
 }
 
 /** The message as the judge reads it: images and files it carries are named, since the judge sees only text. */
@@ -822,9 +833,9 @@ Reply with JSON only: {"handoff":"reason of at most 8 words, in the person's lan
 
 /** What the handoff check reads: the chat's purpose, a trail of the person's messages, the last reply's end. */
 export function handoffEvidence(messages: readonly { role: string; text: string }[], next: string, percent: number, cold: boolean): string {
-  const asked = messages.filter(m => m.role === 'user' && m.text.trim())
-  const first = asked[0]?.text.slice(0, 500) ?? ''
-  const trail = asked.slice(-8, -1).map(m => `- ${m.text.slice(0, 160).replace(/\s+/g, ' ')}`)
+  const asked = messages.filter(m => m.role === 'user').map(m => userText(m.text)).filter(Boolean)
+  const first = asked[0]?.slice(0, 500) ?? ''
+  const trail = asked.slice(-8, -1).map(t => `- ${t.slice(0, 160).replace(/\s+/g, ' ')}`)
   const reply = lastAssistantText(messages).slice(-700)
   return [
     first ? `What the chat was for (first message):\n${first}` : '',
@@ -1414,8 +1425,35 @@ async function previewPercent($: EngineInterface): Promise<number | undefined> {
   }
 }
 
+/** The window the chat really fills: the compaction window when it is smaller than the model's (autoCompactWindow,
+ * CLAUDE_CODE_AUTO_COMPACT_WINDOW), so a chat that compacts at 350k on a 1M model reads 100% there, not 35%. */
+export function contextAgainst<T extends { tokens?: number; window: number; percent?: number }>(context: T, compactAt: number | undefined): T {
+  if (!compactAt || !context.window || compactAt >= context.window) return context
+  // A whole number, as the app's own share is: the band prints it as it is.
+  const percent = context.tokens === undefined ? context.percent : Math.min(100, Math.round((context.tokens / compactAt) * 100))
+  return { ...context, window: compactAt, percent }
+}
+
+// The compaction window and the model window it was read for: /context's breakdown measures against it. Read again
+// when the model's window changes (a switch of model); a settings change reloads the mod and starts over.
+let compactWindow: { model: number; at: number | undefined } | undefined
+async function compactWindowFor($: EngineInterface, context: { tokens?: number; window: number }): Promise<number | undefined> {
+  if (!context.window) return undefined
+  if (compactWindow?.model === context.window) return compactWindow.at
+  // The breakdown needs a session with a response: before one, read it on a later check.
+  if (context.tokens === undefined) return undefined
+  const usage = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+  // No breakdown (an engine without one) is kept too, so the 15 s check does not ask again each time.
+  const at = usage?.context.breakdown?.rawMaxTokens || undefined
+  compactWindow = { model: context.window, at }
+  if (at) void proof($, `context window ${context.window}, compacts at ${at} (${usage?.context.breakdown?.autocompactSource ?? '?'})`)
+  return at
+}
+
 async function checkSwamp($: EngineInterface) {
-  const { context, rateLimits } = await $.session.usage()
+  const usage = await $.session.usage()
+  const rateLimits = usage.rateLimits
+  const context = contextAgainst(usage.context, await compactWindowFor($, usage.context))
   const preview = await previewPercent($)
   const tokens = preview === undefined ? (context.tokens ?? 0) : Math.round(((context.window || 200_000) * preview) / 100)
   // The app may leave the percent out (or give 0) while it has the tokens and the window: work it out then.
@@ -2264,6 +2302,8 @@ let lastRenderBranch = ''
 const renderLog: string[] = []
 let renderLogWritten = 0
 async function writeRenderLog($: EngineInterface) {
+  // Only while debugging (EFFORTLESS_LOG or a dev-mods copy): it left one file per chat in ~/.claude for good.
+  if (!(await proofPath($))) return
   if (renderLog.length === renderLogWritten) return
   if (renderLog.length > 600) renderLog.splice(0, renderLog.length - 300)
   renderLogWritten = renderLog.length
@@ -2764,8 +2804,13 @@ async function checkUpdate($: EngineInterface) {
     lastUpdateCheck = `skipped while the ${shown.stage} card shows`
     return
   }
-  const { latest, how } = await latestAvailable($)
   const mine = await installedVersion($)
+  // A fork (1.72.1-fork.1) is updated from its own folder: the public release would overwrite its fixes.
+  if (mine?.includes('-fork')) {
+    lastUpdateCheck = `installed ${mine}; a fork, the public release is not looked up`
+    return
+  }
+  const { latest, how } = await latestAvailable($)
   lastUpdateCheck = `installed ${mine ?? 'unreadable'}; ${how}`
   if (!latest || !mine || !isNewer(latest.version, mine)) {
     if (shown) await update($, updateCard, () => null)
@@ -3805,6 +3850,8 @@ export const register: Register = (on, options) => {
   })
   on('session.start', async ($, e, next) => {
     sessionStarted = Date.now()
+    // Each chat reads its own compaction window (its model, its --settings).
+    compactWindow = undefined
     // Everything the first draw needs, asked for at once: one after the other they held the start (and with it the
     // band) for a second or more. What the draw does not need runs after, unawaited.
     const [sid, kept, kff, storedAuto, storedAutoModel, storedPick, setupDone] = await Promise.all([
@@ -4051,16 +4098,21 @@ Saved to ${out}.md and .json` }
     // A landed handoff's card goes once the next message is sent.
     const card = await read($, handoffCard)
     if (card && (card.kind === 'done' || card.kind === 'copied')) await update($, handoffCard, () => null)
+    // The desktop app puts <system-reminder> blocks in front of what the person typed: every check below reads their words
+    // only. next(e) still sends the whole message, reminders and all.
+    const text = userText(e.text)
     const byPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk'
     // The handoff check runs for every message the person types, whatever the effort judge is doing (or whether Auto is on).
-    if (byPerson && !e.text.trim().startsWith('/') && !isFollowUp(e.text)) void checkHandoff($, e.text).catch(() => undefined)
+    if (byPerson && (text || e.attachments?.length) && !text.startsWith('/') && !isFollowUp(text)) void checkHandoff($, text).catch(() => undefined)
     const wantsEffort = await read($, isAuto)
     const wantsModel = await read($, isAutoModel)
     // A typed slash command is judged only when it is a skill or a custom command (what the person added); the app's own
     // (/compact, /clear, /model) and effortless's never are. The judge is told what the command is, since its name alone says little.
-    const slash = e.text.trim().startsWith('/')
-    const skill = slash && byPerson ? await typedSkill($, e.text) : undefined
+    const slash = text.trim().startsWith('/')
+    const skill = slash && byPerson ? await typedSkill($, text) : undefined
     if (!byPerson || (slash && !skill) || (!wantsEffort && !wantsModel)) return next(e)
+    // Only the app's reminders, nothing the person wrote: the effort in force stays rather than the judge guessing.
+    if (!text && !e.attachments?.length) return next(e)
     // On a model where an effort change rewrites the cache, Auto waits instead of judging.
     const modelId = await $.session.model()
     await modelIs($, modelId)
@@ -4070,17 +4122,17 @@ Saved to ${out}.md and .json` }
     // A message with an image is never a bare follow-up: "fix this" plus a screenshot is new work.
     // Typed while a turn ran (e.turnId), it often steers that task: the judge is told, so it can keep the effort.
     const midTurn = e.turnId !== undefined && before !== null
-    const said = skill ? `${e.text}
+    const said = skill ? `${text}
 
-[This is a slash command that runs a skill: ${skill.description || skill.name}. Judge the work the skill will do.]` : e.text
+[This is a slash command that runs a skill: ${skill.description || skill.name}. Judge the work the skill will do.]` : text
     const shown = midTurn ? withMidTurn(withAttachments(said, e.attachments), before.effort) : withAttachments(said, e.attachments)
-    if (wantsEffort && before && before.by !== 'manual' && !e.attachments?.length && !slash && isFollowUp(e.text) && keepsEffort(e.text, await recentContext($).catch(() => ''))) {
+    if (wantsEffort && before && before.by !== 'manual' && !e.attachments?.length && !slash && isFollowUp(text) && keepsEffort(text, await recentContext($).catch(() => ''))) {
       await countPrompt($, before.effort, undefined, 0, 0)
-      void proof($, `follow-up "${e.text.trim()}": keeping ${before.effort}`)
+      void proof($, `follow-up "${text.trim()}": keeping ${before.effort}`)
       return next(e)
     }
     // "max effort", "effort: low": the person said the level, so it runs, past Min, Max and save mode, and no judge is asked.
-    const named = wantsEffort && !slash ? namedEffort(e.text) : undefined
+    const named = wantsEffort && !slash ? namedEffort(text) : undefined
     if (named) {
       const inUse = await sessionModel($)
       const applied: Pick = { model: inUse, effort: named, why: 'you asked for it', by: 'named' }
@@ -4092,7 +4144,7 @@ Saved to ${out}.md and .json` }
       }
       if (!midTurn && routed) routed = null
       await countPrompt($, inUse !== 'haiku' ? named : undefined, 'named', 0, 0)
-      void proof($, `named level ${named} in "${e.text.slice(0, 50)}": no judge`)
+      void proof($, `named level ${named} in "${text.slice(0, 50)}": no judge`)
       $.ui.invalidate('ui.render')
       return next(e)
     }
@@ -4119,8 +4171,8 @@ Saved to ${out}.md and .json` }
       void proof(
         $,
         verdict
-          ? `judged by ${verdict.by} in ${ms} ms: ${verdict.model}/${verdict.effort} (${verdict.why}) for "${e.text.slice(0, 50)}"`
-          : `no verdict after ${ms} ms for "${e.text.slice(0, 50)}"`,
+          ? `judged by ${verdict.by} in ${ms} ms: ${verdict.model}/${verdict.effort} (${verdict.why}) for "${text.slice(0, 50)}"`
+          : `no verdict after ${ms} ms for "${text.slice(0, 50)}"`,
       )
       $.ui.invalidate('ui.render')
       if (verdict) {
@@ -4148,7 +4200,7 @@ Saved to ${out}.md and .json` }
           let to = wantsEffort && config.modelAuto === 'on' ? routeTo(verdict.model, inUse) : null
           // The last prompt ran on a cheaper model and this one says it was wrong: that is a miss. The retry runs on the
           // chat's own model, and so do the next few prompts.
-          if (routed && looksLikeRedo(e.text)) {
+          if (routed && looksLikeRedo(text)) {
             stayUp = REDO_STAY_PROMPTS
             await update($, saved, old => ({ ...asSpent(old), redone: asSpent(old).redone + 1 }))
             void proof($, `redo after ${routed}: the next ${REDO_STAY_PROMPTS} prompts stay on ${inUse}`)
@@ -4255,10 +4307,11 @@ Saved to ${out}.md and .json` }
     // with the app already on the effort they want, the mod would never see a change to give way to.
     if (p.by !== 'manual' && !(await read($, isAuto))) return yield* send(e)
     // A subagent of a turn Auto picked for (Helpers off, or no verdict for it) runs at that turn's effort, no extra
-    // judge call, but never below medium: a helper's answer goes back unchecked (see helperFloor). A subagent whose
-    // definition sets its own effort cannot be told apart from one that inherits it, so it follows the turn too.
+    // judge call, but never below medium: a helper's answer goes back unchecked (see helperFloor). An effort other than
+    // the app's own was set in the subagent's definition: it stays.
     if (e.agentId !== undefined) {
       if (p.by === 'manual') return yield* send(e)
+      if (engineEffort !== undefined && e.effort !== undefined && e.effort !== engineEffort) return yield* send(e)
       const floor = helperFloor(config.floor, config.ceiling)
       const effort = EFFORTS.indexOf(p.effort) < EFFORTS.indexOf(floor) ? floor : p.effort
       if (e.index === 0) void proof($, `subagent ${e.agentId} (${e.model}): effort ${e.effort ?? 'none'} -> ${effort}, the turn's`)
@@ -4485,7 +4538,7 @@ Saved to ${out}.md and .json` }
   // On desktop nothing is drawn here, except the question when the judge suggests another model.
   // Draws the bands and the settings panel. Counted and guarded so /effortless debug can say whether the app asks
   // for it at all and whether drawing failed: an error here otherwise only leaves the slot empty.
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => stackBelow($, e, next, async nextIn => {
     // Setup changes a reload cut off are saved from here: the reloaded plugin draws before anything else runs.
     void drainSetupSave($).catch(() => undefined)
     void afterLoad($).catch(() => undefined)
@@ -4503,7 +4556,7 @@ Saved to ${out}.md and .json` }
     try {
     if (e.props.hasSurvey) {
       lastRenderBranch = 'stepped aside: the app has a survey in this spot'
-      return next(e)
+      return nextIn(e)
     }
     const asked = await $.store.get('openSettingsAt')
     const askedHere =
@@ -5383,11 +5436,11 @@ Saved to ${out}.md and .json` }
     // The minimal look draws no dashboard: mark the rest here, so the next band plays its entrance.
     introKind = 'rest'
     const { question, rows } = await effortRows($, e)
-    if (e.surface !== 'terminal') return question ?? next(e)
+    if (e.surface !== 'terminal') return question ?? nextIn(e)
     return rows
     } catch (error) {
       lastRenderError = (error instanceof Error ? error.message : String(error)).slice(0, 300)
-      return next(e)
+      return nextIn(e)
     } finally {
       if (glowReadAt !== null) {
         drawLead = drawLead * 0.7 + Math.min(150, Date.now() - glowReadAt + 16) * 0.3
@@ -5399,5 +5452,24 @@ Saved to ${out}.md and .json` }
         renderLog.push(`${new Date().toISOString()} ${loadedSession} draw took ${Date.now() - lastRenderAt} ms`)
       }
     }
-  })
+  }))
+}
+
+// Every effortless band draws above what other mods put in this band. A branch that
+// already called next(e) passes through as it is.
+type BandNext = (e: RenderInput<'AbovePrompt'>) => Promise<RenderElement>
+
+async function stackBelow($: EngineInterface, e: RenderInput<'AbovePrompt'>, next: BandNext, hook: (next: BandNext) => Promise<RenderElement | null | undefined>): Promise<RenderElement> {
+  let passed: RenderElement | undefined
+  const own = await hook(async x => (passed = await next(x)))
+  if (passed !== undefined) return own ?? passed
+  const below = await next(e)
+  if (own == null) return below
+  const { Box } = $.ui.resolve(e)
+  return (
+    <Box key="effortless-stack" flexDirection="column">
+      {own}
+      {below}
+    </Box>
+  )
 }

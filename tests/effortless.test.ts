@@ -1,7 +1,7 @@
 import { describe, expect, mock, test as baseTest } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
-import { helperFloor, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
+import { helperFloor, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, contextAgainst, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, userText, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
 import { ART_COLUMNS, artFrame, artPixel, MOVING } from '../hooks/art'
 import { isLight, lightHex, lightProps, setLight, setTheme, themedEls, themedSvg, tint, tintHex } from '../hooks/theme'
 import { importsOf, moduleLinks, moduleOf, relPath, withTouch } from '../hooks/agents'
@@ -53,6 +53,8 @@ function engine(on: On, env: Record<string, string> = {}, sessionModel = 'claude
   mock.store(on)
   mock.env(on, { EFFORTLESS_MODEL_UI: '1', ...env })
   on('prompt.submit', (_$, e) => ({ text: e.text }))
+  // The app draws nothing of its own above the prompt in a test.
+  on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', children: [] }) as never)
   on('ui.status', () => ({ value: undefined }))
   on('session.messages', () => ({ value: said }) as never)
   on('session.model', () => ({ value: sessionModel }))
@@ -100,6 +102,21 @@ async function noBand($: Engine, at: never) {
   const text = await drawn(ui)
   expect(text).toContain('hover-cards')
   expect(text).not.toMatch(/"key":"(settings|setup|down|hot|cold|swamp)"/)
+  await ui.unmount()
+}
+
+/** Effortless adds nothing above the prompt: the band is only what the app drew beneath it. */
+async function drawsNothing($: Engine, at: never) {
+  const ui = await $.ui.mount(at)
+  expect(await drawn(ui)).toBe(JSON.stringify({ type: 'Box', children: [] }))
+  await ui.unmount()
+}
+
+/** The mod leaves this spot to the app: older kits refuse to mount it, newer ones mount what the app draws there. */
+async function drawsNothing($: Engine, at: never) {
+  const ui = await $.ui.mount(at).catch(() => undefined)
+  if (!ui) return
+  expect(await drawn(ui)).not.toMatch(/"key":"(effortless-|dash|e-|settings|setup|down|hot|cold|swamp|handoff|compact|auto)/)
   await ui.unmount()
 }
 
@@ -634,7 +651,7 @@ describe('footer text', () => {
 
   test('nothing is drawn above the prompt on desktop', async ($, on) => {
     engine(on)
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
   })
 
   test('a model suggestion still asks above the prompt on desktop', async ($, on) => {
@@ -662,12 +679,15 @@ describe('footer text', () => {
 })
 
 describe('helpers', () => {
-  test('cacheSafe: effort may change on Opus 5.5 and Sonnet 5.5 only', () => {
+  test('cacheSafe: effort may change from Opus 5.5, Sonnet 5.5 and Fable 5.2 on', () => {
     expect(cacheSafe('claude-opus-5-5')).toBe(true)
     expect(cacheSafe('claude-sonnet-5-5[1m]')).toBe(true)
     expect(cacheSafe('claude-fable-5-1')).toBe(false)
     expect(cacheSafe('claude-opus-4-8')).toBe(false)
     expect(cacheSafe('claude-opus-5')).toBe(false)
+    expect(cacheSafe('claude-opus-5-20260101')).toBe(false)
+    expect(cacheSafe('claude-opus-5-6[1m]')).toBe(true)
+    expect(cacheSafe('claude-fable-5-2')).toBe(true)
   })
 
   test('parseJevKey reads the key line, quoted or not, and nothing else', () => {
@@ -873,7 +893,7 @@ describe('cache countdown', () => {
     await guide.press({ key: 'setup-haiku' })
     await guide.press({ key: 'setup-close' })
     await guide.unmount()
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     await mocked.advance(2 * 60_000)
     const band = await $.ui.mount(DESK_BAND)
     expect(await band.find({ key: 'cold-compact' })).toBeDefined()
@@ -1205,6 +1225,25 @@ describe('context for the judge', () => {
     expect(contextFrom([])).toBe('')
   })
 
+  test("the desktop app's <system-reminder> blocks are taken out: the judge reads what the person typed", () => {
+    const reminder = '<system-reminder>\nThe user started this session without choosing a folder.\n</system-reminder>'
+    expect(userText(`${reminder}\n<system-reminder>Plugins reloaded.</system-reminder>\nfix the footer`)).toBe('fix the footer')
+    expect(userText(`${reminder}\n/review`).startsWith('/')).toBe(true)
+    expect(userText(reminder)).toBe('')
+    expect(userText('plain message')).toBe('plain message')
+    const context = contextFrom([
+      { role: 'user', text: 'build the settings page' },
+      { role: 'user', text: reminder },
+      { role: 'assistant', text: 'done' },
+    ])
+    expect(context).toContain('user: build the settings page')
+    expect(context).not.toContain('system-reminder')
+    const evidence = handoffEvidence([{ role: 'user', text: `${reminder}\nbuild the settings page` }, { role: 'user', text: reminder }], 'next', 10, false)
+    expect(evidence).toContain('build the settings page')
+    expect(evidence).not.toContain('system-reminder')
+    expect(evidence).toContain('1 messages so far')
+  })
+
   test("Haiku is handed the assistant's question and told how to judge an answer to it", async ($, on) => {
     mock.store(on)
     mock.env(on, {})
@@ -1402,11 +1441,11 @@ describe('setup guide', () => {
       { key: 'effortless.appearance', value: 'light' },
     ])
     await band.unmount()
-    await expect($.ui.mount(DESK)).rejects.toThrow()
+    await drawsNothing($, DESK)
 
     // A new session: the guide stays closed; /effortless setup opens it again.
     await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true } as never)
-    await expect($.ui.mount(DESK)).rejects.toThrow()
+    await drawsNothing($, DESK)
     await $.command.run({ command: 'effortless', args: 'setup' })
     const again = await $.ui.mount(DESK)
     expect(await again.find({ key: 'setup-jev' })).toBeDefined()
@@ -1464,7 +1503,7 @@ describe('setup guide', () => {
     expect(await drawn(band)).toContain('2/4')
     await band.press({ key: 'setup-close' })
     await band.unmount()
-    await expect($.ui.mount(DESK)).rejects.toThrow()
+    await drawsNothing($, DESK)
   })
 })
 
@@ -1719,7 +1758,7 @@ describe('cold band', () => {
     expect(await drawn(band)).toContain('class=\\"f\\"')
     await band.press({ key: 'cold-hide' })
     await band.unmount()
-    await expect($.ui.mount(DESK)).rejects.toThrow()
+    await drawsNothing($, DESK)
   })
 })
 
@@ -1757,6 +1796,8 @@ describe('handoff', () => {
   function handoffEngine(on: On, said: { role: string; text: string }[] = []) {
     mock.store(on)
     mock.env(on, { EFFORTLESS_MODEL_UI: '1' })
+    // The app draws nothing of its own above the prompt in a test.
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', children: [] }) as never)
     on('ui.status', () => ({ value: undefined }))
     on('session.messages', () => ({ value: said }) as never)
     on('session.model', () => ({ value: 'claude-opus-5-5' }))
@@ -1971,6 +2012,7 @@ describe('handoff', () => {
   test('the handoff is written by a fork: no turn in the chat, then cleared and sent', async ($, on) => {
     mock.store(on)
     mock.env(on, { EFFORTLESS_MODEL_UI: '1' })
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', children: [] }) as never)
     on('ui.status', () => ({ value: undefined }))
     on('session.messages', () => ({ value: [] }) as never)
     on('session.model', () => ({ value: 'claude-opus-5-5' }))
@@ -2009,6 +2051,7 @@ describe('handoff', () => {
     // engine() without its prompt.submit, so this test can see what the mod sends.
     mock.store(on)
     mock.env(on, { EFFORTLESS_MODEL_UI: '1' })
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', children: [] }) as never)
     on('ui.status', () => ({ value: undefined }))
     on('session.messages', () => ({ value: [] }) as never)
     on('session.model', () => ({ value: 'claude-opus-5-5' }))
@@ -2043,6 +2086,7 @@ describe('handoff', () => {
   test('a fork that writes nothing says why: in a toast and in /effortless debug, and the turn takes over', async ($, on) => {
     mock.store(on)
     mock.env(on, { EFFORTLESS_MODEL_UI: '1' })
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', children: [] }) as never)
     on('ui.status', () => ({ value: undefined }))
     on('session.messages', () => ({ value: [] }) as never)
     on('session.model', () => ({ value: 'claude-opus-5-5' }))
@@ -2137,7 +2181,7 @@ describe('swamp band and setup entry', () => {
     expect(await band.find({ key: 'swamp-handoff' })).toBeDefined()
     await band.press({ key: 'swamp-close' })
     await band.unmount()
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     tokens = 240_000
     await mocked.advance(16_000)
     const again = await $.ui.mount(DESK_BAND)
@@ -2293,7 +2337,7 @@ describe('swamp band and setup entry', () => {
     const guide = await $.ui.mount(DESK_BAND)
     await guide.press({ key: 'setup-close' })
     await guide.unmount()
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     const footer = await $.ui.mount(FOOTER)
     expect(await footer.find({ key: 'setup' })).toBeDefined()
     await footer.press({ key: 'setup' })
@@ -2373,7 +2417,7 @@ describe('running hot and judge down', () => {
     await band.unmount()
     status = 200
     await $.prompt.submit({ text: 'now write tests for the queue module', wait: false, origin: { kind: 'composer' } })
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
   })
 })
 
@@ -2512,7 +2556,7 @@ describe('settings panel', () => {
     expect(await drawn(saved)).toContain('Settings saved')
     await saved.unmount()
     await mocked.advance(3000)
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
   })
 })
 
@@ -2533,7 +2577,7 @@ describe('switching parts off', () => {
     await guide.unmount()
     await mocked.advance(16_000)
     // Nothing above the prompt: the swamp band was the only thing to draw.
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     const footer = await $.ui.mount(FOOTER)
     expect(await footer.find({ key: 'handoff' })).toBeUndefined()
     await footer.unmount()
@@ -2743,16 +2787,16 @@ describe('dashboard', () => {
     // An hour and more on, the Opus cache is cold too: staying would write it all again, so Sonnet is worth it now.
     await mocked.advance(61 * 60_000)
     await ask('{"model":"sonnet","effort":"low","why":"small fix"}', 'add a log line here')
-    expect(sent.at(-1)).toBe('claude-sonnet-5-5')
+    expect(sent.at(-1)).toBe('claude-sonnet-5-6')
     // Opus warm again, Sonnet warm from the last reply: the switch reads a warm cache and goes ahead.
     await ask('{"model":"opus","effort":"high","why":"hard"}', 'debug the race in the queue')
     expect(sent.at(-1)).toBe('claude-opus-5-5')
     await ask('{"model":"sonnet","effort":"low","why":"small fix"}', 'fix the typo in the log line')
-    expect(sent.at(-1)).toBe('claude-sonnet-5-5')
+    expect(sent.at(-1)).toBe('claude-sonnet-5-6')
     // Twenty minutes on, a routed reply from the warm Sonnet must not restart the chat's countdown: Opus is still 40 min out.
     await mocked.advance(20 * 60_000)
     await ask('{"model":"sonnet","effort":"low","why":"small fix"}', 'fix another typo in the log line')
-    expect(sent.at(-1)).toBe('claude-sonnet-5-5')
+    expect(sent.at(-1)).toBe('claude-sonnet-5-6')
     expect(await cacheLine()).toContain('40 min left')
   })
 
@@ -3039,7 +3083,8 @@ describe('dashboard', () => {
     await rows.press({ key: 'e-low' })
     await rows.unmount()
     const band = await $.ui.mount(DESK_BAND)
-    expect(await drawn(band)).toContain('"color":"#d4d4d8","bold":true},"children":["Off"]')
+    // Props after bold are the app's own (newer builds add "weight":"semibold" for bold), so they may come and go.
+    expect(await drawn(band)).toMatch(/"color":"#d4d4d8","bold":true[^{}]*\},"children":\["Off"\]/)
     await band.unmount()
   })
 
@@ -3069,7 +3114,32 @@ describe('dashboard', () => {
     await band.press({ key: 'compact-to-handoff' })
     expect(await drawn(band)).toContain('⇥ Handoff')
     await band.unmount()
-    await expect($.ui.mount(FOOTER)).rejects.toThrow()
+    await drawsNothing($, FOOTER)
+  })
+
+  test('a chat that compacts at 350k on a 1M model reads its share of 350k, not of 1M', DASH, async ($, on) => {
+    engine(on)
+    const mocked = mock.clock(on)
+    const context = { tokens: 175_000, window: 1_000_000, percent: 18 }
+    on('session.usage', (_$, e) =>
+      ({ value: { context: (e as { breakdown?: string } | undefined)?.breakdown ? { ...context, breakdown: { rawMaxTokens: 350_000, autocompactSource: 'settings' } } : context } }) as never)
+    await start($, on)
+    await closeSetup($, DESK_BAND)
+    await mocked.advance(16_000)
+    const band = await $.ui.mount(DESK_BAND)
+    expect(await drawn(band)).toContain('"children":["50%"]')
+    await band.unmount()
+  })
+
+  test('the compaction window only counts when it is smaller than the model window', () => {
+    const context = { tokens: 175_000, window: 1_000_000, percent: 18 }
+    expect(contextAgainst(context, 350_000)).toEqual({ tokens: 175_000, window: 350_000, percent: 50 })
+    expect(contextAgainst(context, undefined)).toBe(context)
+    expect(contextAgainst(context, 1_000_000)).toBe(context)
+    expect(contextAgainst({ ...context, tokens: 400_000 }, 350_000).percent).toBe(100)
+    expect(contextAgainst({ ...context, tokens: 180_000 }, 350_000).percent).toBe(51)
+    // Before the first response there are no tokens: nothing to measure yet.
+    expect(contextAgainst({ window: 1_000_000 }, 350_000)).toEqual({ window: 350_000, percent: undefined })
   })
 
   test('Handoff button set to always: Handoff from the start, calm, no glow, with Compact beside it', { options: { layout: 'default', handoffButton: 'always' } } as never, async ($, on) => {
@@ -3216,7 +3286,7 @@ describe('dashboard', () => {
     mock.clock(on)
     await start($, on)
     await closeSetup($, DESK_BAND)
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     const footer = await $.ui.mount(FOOTER)
     expect(await footer.find({ key: 'auto' })).toBeDefined()
     await footer.unmount()
@@ -3255,7 +3325,7 @@ describe('a chat opened again', () => {
     await start($, on)
     await closeSetup($)
     await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: 7200, prompt_cache_likely_expired: true } as never)
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
   })
 
   test('ten minutes after: the countdown goes on from where it was, no cold band', async ($, on) => {
@@ -3264,7 +3334,7 @@ describe('a chat opened again', () => {
     await start($, on)
     await closeSetup($)
     await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: 600, prompt_cache_likely_expired: false } as never)
-    await expect($.ui.mount(DESK_BAND)).rejects.toThrow()
+    await drawsNothing($, DESK_BAND)
     const footer = await $.ui.mount(FOOTER)
     expect(await drawn(footer)).toMatch(/"(49|50)m"/)
     await footer.unmount()
@@ -3982,5 +4052,52 @@ describe('theme', () => {
     } finally {
       setTheme('violet')
     }
+  })
+})
+
+describe('fork fixes', () => {
+  for (const model of ['claude-opus-5-6', 'claude-opus-5-6[1m]', 'claude-sonnet-5-6', 'claude-fable-5-2']) {
+    test('Auto steers the effort on ' + model, async ($, on) => {
+      engine(on, {}, model)
+      judgeSays(on, '{"model":"opus","effort":"low","why":"simple question"}')
+      const sent = recordSteps(on)
+      await $.prompt.submit({ text: 'what is this folder called?', wait: false, origin: { kind: 'composer' } })
+      for await (const _ of $.turn.step({ turnId: 't1', index: 0, model, effort: 'high', messageCount: 1 })) {
+        // drain
+      }
+      expect(sent[0]).toEqual({ model, effort: 'low' })
+    })
+  }
+
+  test('a subagent whose definition sets its own effort keeps it; one on the app effort follows the turn', async ($, on) => {
+    engine(on)
+    judgeSays(on, '{"model":"opus","effort":"medium","why":"normal work"}')
+    const sent = recordSteps(on)
+    await $.prompt.submit({ text: 'fix the failing build please', wait: false, origin: { kind: 'composer' } })
+    await step($, 'high')
+    for (const effort of ['xhigh', 'low', 'high'] as const) {
+      for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort, messageCount: 1, agentId: 'a-' + effort } as never)) {
+        // drain
+      }
+    }
+    expect(sent.map(s => s.effort)).toEqual(['medium', 'xhigh', 'low', 'medium'])
+  })
+
+  test('a level inside quotes or code is not a request for it', () => {
+    expect(namedEffort('why does the spinner say "xhigh effort"?')).toBeUndefined()
+    expect(namedEffort('rename `max effort` in the docs')).toBeUndefined()
+    expect(namedEffort('fix the "login" bug, max effort')).toBe('max')
+  })
+
+  test('no log file is written to ~/.claude unless EFFORTLESS_LOG asks for one', async ($, on) => {
+    engine(on, { USERPROFILE: 'C:/u' })
+    const wrote: string[] = []
+    on('fs.write', (_$, e) => {
+      wrote.push(String((e as { path?: string }).path))
+      return { value: undefined } as never
+    })
+    await $.ui.mount(DESK_BAND).catch(() => undefined)
+    await $.prompt.submit({ text: 'what is this folder called?', wait: false, origin: { kind: 'composer' } })
+    expect(wrote.filter(p => p.includes('effortless-render'))).toEqual([])
   })
 })
