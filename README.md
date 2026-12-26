@@ -92,10 +92,13 @@ new version in the chat you pressed it in, with nothing to type.
 | **cache 59:00** | time until the prompt cache goes cold, after which the next message pays full price to re-read the chat |
 | *Haiku: a refactor…* | who judged and why |
 | **Auto** | switches the judge on and off. Changing effort in the app yourself turns Auto off at your next message, for that chat only, and says so: you always win. `ultrathink` runs its message at xhigh and leaves Auto on |
+| **Improve** | rewrites the message in the prompt box into a clearer one, in about a second. It stays in the box for you to read, edit and send; the button becomes **Undo** |
 | **Compact** | compacts the chat. It turns into a glowing **Handoff** when Haiku says a fresh chat would pay off, with Compact as quiet text beside it. Set Settings → Handoff → Handoff button to **Always** to keep Handoff on the bar |
 | **⚙** | settings |
 
 Work that deserves more (or less) than the judge gives it? Write it in your own words in the plugin option `effortRules`, e.g. `A new feature: high. Bug fixes: medium.` Both judges follow it over their own rubric.
+
+**Improve** sends your draft, your last message and the end of the last reply to Haiku 5.5, and only when you press it. Haiku follows Anthropic's prompting guide and swaps vague words ("modern", "best practices") for the terms in [docs/VOCAB.md](docs/VOCAB.md), which you can edit. It adds no features, keeps links, @mentions and code word for word, leaves a clear message alone, and puts a blank such as `[which screen?]` where only you know the answer. `/effortless improve <text>` does the same from the command line.
 
 Prefer it quiet? Settings → Customize has a **Minimal** look with no bar. It also sets the **Appearance** (match Claude Code, dark or light) and the **Theme** (violet, Claude orange or cherry blossom).
 

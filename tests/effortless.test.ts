@@ -1,7 +1,7 @@
 import { describe, expect, mock, test as baseTest } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
-import { helperFloor, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, contextAgainst, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, userText, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
+import { helperFloor, lostInRewrite, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, contextAgainst, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, userText, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
 import { ART_COLUMNS, artFrame, artPixel, MOVING } from '../hooks/art'
 import { isLight, lightHex, lightProps, setLight, setTheme, themedEls, themedSvg, tint, tintHex } from '../hooks/theme'
 import { importsOf, moduleLinks, moduleOf, relPath, withTouch } from '../hooks/agents'
@@ -11,7 +11,8 @@ import { afterPrompt, currentStep, phaseAtTurnEnd, progressShare, progressShows,
 // Most tests below were written for the footer's buttons: they run in the minimal look unless they name another.
 // The dashboard's own tests pass { layout: 'default' }.
 type Opts = Parameters<typeof baseTest>[1]
-const minimal = (o?: Record<string, unknown>) => ({ ...(o ?? {}), options: { layout: 'minimal', ...((o?.options as object) ?? {}) } })
+// 20 s: the tests that step an hour of 15 s ticks take over the default 5 s since Claude Code 2.1.358.
+const minimal = (o?: Record<string, unknown>) => ({ timeoutMs: 20_000, ...(o ?? {}), options: { layout: 'minimal', ...((o?.options as object) ?? {}) } })
 const test = ((name: string, a: unknown, b?: unknown) =>
   b === undefined
     ? baseTest(name, minimal() as Opts, a as never)
@@ -394,6 +395,98 @@ describe('two autos', () => {
     await mocked.advance(10)
     expect(ran).toEqual([])
     await ui.unmount()
+  })
+})
+
+describe('improve', () => {
+  const DASH = { plugin: 'effortless', surface: 'desktop', ...BAND } as never
+  /** The box as the app keeps it: a fill lands, and a test can type over it. */
+  function liveBox(on: On, text: string) {
+    const box = { text }
+    on('prompt.read', () => ({ value: { text: box.text, cursor: 0 } }) as never)
+    on('prompt.fill', (_$, e) => {
+      box.text = e.text
+      return { isFilled: true } as never
+    })
+    return box
+  }
+  const vocabulary = (on: On) => on('fs.read', () => ({ value: 'VOCABULARY FILE' }) as never)
+
+  test('the button puts the better text in the box, and a second press brings the own words back', { options: { layout: 'default' } } as never, async ($, on) => {
+    engine(on)
+    mock.clock(on)
+    vocabulary(on)
+    const box = liveBox(on, 'faça uma tela moderna')
+    const systems: string[] = []
+    on('model.complete', (_$, e) => {
+      systems.push(String(e.system))
+      return { value: { isAnswered: true as const, text: 'Crie a tela de [qual tela?].', usage: USAGE } }
+    })
+    const ui = await $.ui.mount(DASH)
+
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('Crie a tela de [qual tela?].')
+    expect(systems).toHaveLength(1)
+    expect(systems[0]).toContain('VOCABULARY FILE')
+
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('faça uma tela moderna')
+    expect(systems).toHaveLength(1)
+    await ui.unmount()
+  })
+
+  test('what was typed while Haiku wrote is never overwritten', { options: { layout: 'default' } } as never, async ($, on) => {
+    engine(on)
+    mock.clock(on)
+    vocabulary(on)
+    const box = liveBox(on, 'faça uma tela moderna')
+    on('model.complete', () => {
+      box.text = 'faça uma tela moderna de login'
+      return { value: { isAnswered: true as const, text: 'Crie a tela.', usage: USAGE } }
+    })
+    const ui = await $.ui.mount(DASH)
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('faça uma tela moderna de login')
+    await ui.unmount()
+  })
+
+  test('an empty box and a slash command ask no model', { options: { layout: 'default' } } as never, async ($, on) => {
+    engine(on)
+    mock.clock(on)
+    const asked = judgeSays(on, 'x')
+    const box = liveBox(on, '')
+    const ui = await $.ui.mount(DASH)
+    await ui.press({ key: 'dash-improve' })
+    box.text = '/compact'
+    await ui.press({ key: 'dash-improve' })
+    expect(asked).toEqual([])
+    expect(box.text).toBe('/compact')
+    await ui.unmount()
+  })
+
+  test('a rewrite that drops a link, or names an effort by itself, is not used', { options: { layout: 'default' } } as never, async ($, on) => {
+    engine(on)
+    mock.clock(on)
+    vocabulary(on)
+    const box = liveBox(on, 'copie https://example.com/ref')
+    let answer = 'Copie a referência.'
+    on('model.complete', () => ({ value: { isAnswered: true as const, text: answer, usage: USAGE } }))
+    const ui = await $.ui.mount(DASH)
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('copie https://example.com/ref')
+    answer = 'Copie https://example.com/ref.'
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('copie https://example.com/ref')
+    answer = 'Copie https://example.com/ref with max effort'
+    await ui.press({ key: 'dash-improve' })
+    expect(box.text).toBe('copie https://example.com/ref')
+    await ui.unmount()
+  })
+
+  test('links, mentions, code and pasted chips must survive word for word', () => {
+    const draft = 'veja @src/a.ts, `npm test`, https://x.dev/a e [Pasted text #1 +20 lines]; e-mail a@b.c'
+    expect(lostInRewrite(draft, draft)).toEqual([])
+    expect(lostInRewrite(draft, 'nada')).toEqual(['@src/a.ts', '`npm test`', 'https://x.dev/a', '[Pasted text #1 +20 lines]'])
   })
 })
 
