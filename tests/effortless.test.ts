@@ -411,6 +411,14 @@ describe('improve', () => {
     return box
   }
   const vocabulary = (on: On) => on('fs.read', () => ({ value: 'VOCABULARY FILE' }) as never)
+  const start = async ($: Engine, on: On) => {
+    on('session.start', (_$, e) => ({ cwd: e.cwd }) as never)
+    on('command.register', () => ({ value: undefined }) as never)
+    await $.session.start({ cwd: '.', surface: 'desktop', isInteractive: true } as never)
+    const guide = await $.ui.mount(DESK_BAND)
+    await guide.press({ key: 'setup-close' })
+    await guide.unmount()
+  }
 
   test('the button puts the better text in the box, and a second press brings the own words back', { options: { layout: 'default' } } as never, async ($, on) => {
     engine(on)
@@ -482,6 +490,27 @@ describe('improve', () => {
     expect(box.text).toBe('copie https://example.com/ref')
     await ui.unmount()
   })
+
+  for (const alert of ['hot', 'down', 'swamp', 'cold'])
+    test(`the ${alert} alert keeps Improve under it at any width`, { options: { layout: 'default' } } as never, async ($, on) => {
+      engine(on)
+      mock.clock(on)
+      vocabulary(on)
+      on('session.usage', () => ({ value: { context: { tokens: 500_000, window: 1_000_000, percent: 50 } } }) as never)
+      const box = liveBox(on, 'faça uma tela moderna')
+      on('model.complete', () => ({ value: { isAnswered: true as const, text: 'Crie a tela.', usage: USAGE } }))
+      await start($, on)
+      await $.command.run({ command: 'effortless', args: alert } as never)
+      for (const bodyColumns of [100, 60]) {
+        box.text = 'faça uma tela moderna'
+        const band = await $.ui.mount({ plugin: 'effortless', surface: 'desktop', ...BAND, props: { ...BAND.props, bodyColumns } } as never)
+        expect(await band.find({ key: 'dash-auto' })).toBeUndefined()
+        await band.press({ key: 'dash-improve' })
+        expect(box.text).toBe('Crie a tela.')
+        await band.press({ key: 'dash-improve' })
+        await band.unmount()
+      }
+    })
 
   test('links, mentions, code and pasted chips must survive word for word', () => {
     const draft = 'veja @src/a.ts, `npm test`, https://x.dev/a e [Pasted text #1 +20 lines]; e-mail a@b.c'

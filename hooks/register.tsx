@@ -1139,7 +1139,7 @@ const IMPROVE_SYSTEM = `You rewrite the draft of a message a person is about to 
 How to rewrite:
 - Same language as the draft, plain direct sentences, imperative ("Build...", "Fix..."). A question stays a question.
 - Swap each vague quality word ("modern", "impressive", "professional", "best practices") for the two to five things from the vocabulary that matter most for this request, said as what to do or what must be true. Say them naturally in the draft's language and keep an English term only where practitioners use it. Never list the whole vocabulary.
-- When the person asks for a screen or page that is impressive, modern, professional or beautiful, ask plainly for more than the basics, in two directions: depth of use (the information, filters, comparisons and interactions the people who use that kind of screen every day rely on, all working) and visual ambition (a look of its own, drawn from the subject). The agent keeps things simple unless asked for more. Open the door and let the agent choose what goes in: do not pick the colours, the number of colours, the layout or the style, and name no example of a filter, view, metric or feature the draft does not name ("the filters that people who follow sales use", never "filters by seller and region").
+- When the person asks for a screen or page that is impressive, modern, professional or beautiful, ask plainly for more than the basics, in two directions: depth of use (the information, filters, comparisons and interactions the people who use that kind of screen every day rely on, all working) and visual ambition (a look of its own, drawn from the subject). The agent keeps things simple unless asked for more. When nothing gives a design direction (a new page, no project style), also name three of the vocabulary's "template look" defaults to stay away from: "not generic" alone only swaps one default for another. Open the door and let the agent choose what goes in: do not pick the colours, the number of colours, the layout or the style, and name no example of a filter, view, metric or feature the draft does not name ("the filters that people who follow sales use", never "filters by seller and region").
 - Name the scope when the draft does, and say to follow what the project already has (its components, tokens, patterns) when building into it.
 - End work that builds or fixes something with one concrete check the agent can run or look at.
 - Give the reason for a constraint when the draft or the conversation tells it.
@@ -1158,7 +1158,10 @@ Length: a small request gets one or two sentences; a build gets at most 130 word
 Examples of the way to rewrite. Take the manner from them, not the content. They happen to be in English; yours is in the language of the draft.
 
 Draft: make a top notch page, modern and professional
-Rewrite: Build the page for [which page?]. Go beyond the basics in function and looks: include the information, filters and interactions that people who use such a page every day need, all working, and give it an identity of its own, drawn from the subject, with a clear order of what is read first. Handle the loading, empty and error states. Use the project's components and its colour and spacing variables, if it has them. At the end, open it at 375 and 1440 px and fix whatever overflows or sits out of line.
+Rewrite: Build the page for [which page?]. Go beyond the basics in function and looks: include the information, filters and interactions that people who use such a page every day need, all working, and give it an identity of its own, drawn from the subject, with a clear order of what is read first. Unless the project already has a style, stay away from a violet gradient, three equal icon cards and pill-shaped buttons. Handle the loading, empty and error states. Use the project's components and its colour and spacing variables, if it has them. At the end, open it at 375 and 1440 px and fix whatever overflows or sits out of line.
+
+Draft: make the suppliers screen more professional and modern
+Rewrite: Improve the suppliers screen. Go beyond the basics in function and looks: include the information, filters and interactions that people who deal with suppliers every day need, all working, and bring it to the level of the best screen the project already has, with its components and its colour and spacing variables. Keep what works today working. At the end, open it at 375 and 1440 px and fix whatever overflows or sits out of line.
 
 Draft: I need a complete, secure and scalable stock control
 Rewrite: Build a complete stock control system. Before coding, list the paths a person takes through it and build every one end to end: screen, API, data and test. Validate input and permission on each API route, and avoid one query per row in the lists. Follow the patterns the project already uses. At the end, walk each path in the app and say what you checked and what you did not.
@@ -1234,6 +1237,26 @@ async function improveDraft($: EngineInterface) {
     improving = false
     redraw()
   }
+}
+
+function improveButton($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
+  const { Button } = themedEls($.ui.resolve(e))
+  return <Button key="dash-improve" plain dimColor={improving} label={improving ? 'Improving…' : improved ? 'Undo' : 'Improve'} onPress={() => improveDraft($)} />
+}
+
+/** An alert on desktop takes the dashboard's place: Improve goes on a line under it, as the terminal keeps the effort
+ * row there. Inside the alert's row it would cut the words at the usual width. */
+function improveUnder($: EngineInterface, e: RenderInput<'AbovePrompt'>, alert: unknown) {
+  if (e.surface === 'terminal') return alert as RenderElement
+  const { Box } = themedEls($.ui.resolve(e))
+  return (
+    <Box key="alert-col" flexDirection="column">
+      {alert as never}
+      <Box key="alert-improve" flexDirection="row" justifyContent="flex-end" paddingX={1}>
+        {improveButton($, e)}
+      </Box>
+    </Box>
+  )
 }
 
 /** A model change reloads the context, so it only happens when the person says yes. */
@@ -3467,7 +3490,7 @@ async function dashboardBand($: EngineInterface, e: RenderInput<'AbovePrompt'>) 
     ) : (
       <Button key="dash-auto" variant="secondary" dimColor={!v.auto} label={v.auto ? 'Auto on' : 'Auto off'} onPress={() => toggleAutoEffort($)} />
     ),
-    <Button key="dash-improve" plain dimColor={improving} label={improving ? 'Improving…' : improved ? 'Undo' : 'Improve'} onPress={() => improveDraft($)} />,
+    improveButton($, e),
     // Once the slot is Handoff (advised, or the setting says always), Compact stays beside it as quiet text, so both are
     // a press away. Desktop only, where there is room for it; the terminal compacts in one press from its own rows.
     ...(e.surface !== 'terminal' && 'Svg' in els && !config.hide.includes('handoff') && handoffSlot() && (typeof e.props.bodyColumns !== 'number' || e.props.bodyColumns >= COMPACT_BUTTON_MIN_COLUMNS)
@@ -5375,7 +5398,7 @@ Saved to ${out}.md and .json` }
             <Button key="down-close" plain role="dismiss" label="✕" onPress={() => update($, judgeDownHidden, () => downReason)} />,
           ],
         })
-      return (
+      return improveUnder($, e, (
         <Box key="down" position="relative" flexDirection="row" gap={1} alignItems="center" paddingX={1} overflow="hidden"
           backgroundColor={SLATE_BG} borderStyle="round" borderColor={SLATE_EDGE}>
           <Box key="down-art" position="absolute" top={-1} right={0} bottom={-1}>
@@ -5394,7 +5417,7 @@ Saved to ${out}.md and .json` }
             <Button key="down-close" plain role="dismiss" label="✕" onPress={() => update($, judgeDownHidden, () => downReason)} />
           </Box>
         </Box>
-      )
+      ))
     }
     // A usage limit is close: Save mode keeps Auto at medium or below until it resets.
     const heat = await read($, hot)
@@ -5412,7 +5435,7 @@ Saved to ${out}.md and .json` }
             <Button key="hot-close" plain role="dismiss" label="✕" onPress={() => closeHot($, heat)} />,
           ],
         })
-      return (
+      return improveUnder($, e, (
         <Box key="hot" position="relative" flexDirection="row" gap={1} alignItems="center" paddingX={1} overflow="hidden"
           backgroundColor={EMBER_BG} borderStyle="round" borderColor={EMBER_EDGE}>
           <Box key="ember" position="absolute" top={-1} right={0} bottom={-1}>
@@ -5438,7 +5461,7 @@ Saved to ${out}.md and .json` }
             <Button key="hot-close" plain role="dismiss" label="✕" onPress={() => closeHot($, heat)} />
           </Box>
         </Box>
-      )
+      ))
     }
     // A handoff or compact running or just done: said above the prompt, where it is seen at once.
     // A new version: offered, updating, or just updated (gone after UPDATED_CARD_MS or ✕). Desktop only; the terminal
@@ -5448,15 +5471,15 @@ Saved to ${out}.md and .json` }
       const since = (await $.clock.now().catch(() => Date.now())) - savedAt
       if (since >= 0 && since < SAVED_CARD_MS) {
         $.clock.after(SAVED_CARD_MS - since + 50, () => $.ui.invalidate('ui.render'))
-        return savedCardTree($, e)
+        return improveUnder($, e, savedCardTree($, e))
       }
     }
     const upd = e.surface === 'terminal' ? null : await read($, updateCard)
-    if (upd && !(upd.stage === 'done' && (await $.clock.now()) - upd.at >= UPDATED_CARD_MS)) return updateCardTree($, e, upd)
+    if (upd && !(upd.stage === 'done' && (await $.clock.now()) - upd.at >= UPDATED_CARD_MS)) return improveUnder($, e, updateCardTree($, e, upd))
     const compactNow = e.surface === 'terminal' ? null : await compactCard($, !!e.props.isWorking)
     if (compactNow)
-      return handoffCardTree($, e, compactNow, undefined,
-        !cardRunning(compactNow.kind) ? () => update($, handoffCard, card => (card && !cardRunning(card.kind) ? null : card)) : undefined)
+      return improveUnder($, e, handoffCardTree($, e, compactNow, undefined,
+        !cardRunning(compactNow.kind) ? () => update($, handoffCard, card => (card && !cardRunning(card.kind) ? null : card)) : undefined))
     // The cache went cold: the next message rereads the whole chat at full price. Only worth a band on a big chat.
     const compacting = await read($, isCompacting)
     const coldTokens = compacting ? null : await coldWorth($)
@@ -5476,7 +5499,7 @@ Saved to ${out}.md and .json` }
           ],
         })
       // The art is a backdrop: an absolutely placed layer behind the right side, so the words and buttons sit on it.
-      return (
+      return improveUnder($, e, (
         <Box
           key="cold"
           position="relative"
@@ -5511,7 +5534,7 @@ Saved to ${out}.md and .json` }
             <Button key="cold-handoff" variant="primary" label="Handoff" onPress={() => openHandoffBar($)} />
           </Box>
         </Box>
-      )
+      ))
     }
     // The context is swamped: every message re-reads all of it. Compact or hand off, right here.
     const swampTokens = await read($, swamped)
@@ -5528,7 +5551,7 @@ Saved to ${out}.md and .json` }
             <Button key="swamp-close" plain role="dismiss" label="✕" onPress={() => update($, swampHiddenAt, () => swampTokens)} />,
           ],
         })
-      return (
+      return improveUnder($, e, (
         <Box
           key="swamp"
           position="relative"
@@ -5567,7 +5590,7 @@ Saved to ${out}.md and .json` }
             <Button key="swamp-close" plain role="dismiss" label="✕" onPress={() => update($, swampHiddenAt, () => swampTokens)} />
           </Box>
         </Box>
-      )
+      ))
     }
     // At rest: the dashboard, unless the person picked the minimal look (the footer's buttons, no band).
     if (config.layout === 'default') {

@@ -17,7 +17,7 @@ What the Improve button swaps vague words for. Each entry: the term, what it mak
 
 ## 2. Failure modes and anti-patterns to ban
 
-- **template look**: violet gradient, three equal icon cards and a centred hero, whatever the product is. (replaces vague phrase: "not generic", "que não pareça feito por IA")
+- **template look**: name the defaults to stay away from: violet gradient, three equal icon cards, cream background, italic accent words in titles, "01/02/03" labels, pill-shaped buttons. (replaces vague phrase: "not generic", "que não pareça feito por IA")
 - **card soup**: every piece of content boxed in its own bordered card, so nothing ranks above anything else. (replaces vague phrase: "less cluttered", "menos poluída")
 - **happy-path only**: the screen works with sample data and has no loading, empty or error view. (replaces vague phrase: "production ready", "pronto para produção")
 - **layout shift**: content jumps when data, fonts or images arrive because no space was held for them. (replaces vague phrase: "stable", "sem bugs visuais")
