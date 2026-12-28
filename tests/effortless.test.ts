@@ -50,8 +50,8 @@ function judgeSays(on: On, text: string) {
 }
 
 /** What sits beneath the plugins in a session: the prompt goes through, the status line takes text. */
-function engine(on: On, env: Record<string, string> = {}, sessionModel = 'claude-opus-5-5', said: { role: string; text: string }[] = []) {
-  mock.store(on)
+function engine(on: On, env: Record<string, string> = {}, sessionModel = 'claude-opus-5-5', said: { role: string; text: string }[] = [], store: (on: On) => void = mock.store) {
+  store(on)
   mock.env(on, { EFFORTLESS_MODEL_UI: '1', ...env })
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   // The app draws nothing of its own above the prompt in a test.
@@ -961,6 +961,37 @@ describe('cache countdown', () => {
     await step($)
     expect(await drawn(footer)).toContain(shows('59m'))
     await footer.unmount()
+  })
+
+  test("a ping that renews the cache between turns moves the countdown on; nothing starts it before a response", async ($, on) => {
+    engine(on)
+    const mocked = mock.clock(on)
+    let expiresAt: number | undefined
+    on('session.usage', () => ({ value: { context: { tokens: 1000, window: 200_000, percent: 1 }, promptCache: { isWarm: true, ttl: '1h', expiresAt } } }) as never)
+    on('command.run', () => ({ text: 'ok' }))
+    answer(on, { ephemeral_1h_input_tokens: 500, ephemeral_5m_input_tokens: 0 })
+    await start($, on)
+    const footer = await $.ui.mount(FOOTER)
+    // The app's expiry alone is not this chat's response: after a compaction it still tells of the chat before it.
+    expiresAt = mocked.now() + 60 * 60_000
+    await mocked.advance(60_000)
+    expect(await drawn(footer)).not.toMatch(/"children":\["(\d+m|❄ Cold)"\]/)
+    await step($)
+    await mocked.advance(5 * 60_000)
+    expect(await drawn(footer)).toContain(shows('54m'))
+    // Another mod's ping: no turn here, only the app's own expiry says so.
+    expiresAt = mocked.now() + 60 * 60_000
+    await mocked.advance(60_000)
+    expect(await drawn(footer)).toContain(shows('58m'))
+    await footer.unmount()
+  })
+
+  test('the bar draws while the store does not answer: a chat opening on a busy computer', { options: { layout: 'default' } } as never, async ($, on) => {
+    engine(on, {}, undefined, undefined, on => on('store.get', () => new Promise(() => {}) as never))
+    mock.clock(on)
+    const band = await $.ui.mount(DESK_BAND)
+    expect(await drawn(band)).toContain('dash-auto')
+    await band.unmount()
   })
 
   test('a response that does not say its lifetime is counted as 1 hour', async ($, on) => {

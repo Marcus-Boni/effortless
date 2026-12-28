@@ -89,7 +89,7 @@ new version in the chat you pressed it in, with nothing to type.
 |---|---|
 | **High · Opus** | the effort Auto picked for this prompt, and the model the chat runs on. `Deciding` while the judge thinks; a switch flashes violet and fades to white |
 | **◔ 38%** | how full the chat's context is |
-| **cache 59:00** | time until the prompt cache goes cold, after which the next message pays full price to re-read the chat |
+| **cache 59:00** | time until the prompt cache goes cold, after which the next message pays full price to re-read the chat. It follows the app's own expiry, so a keep-warm ping from another mod (cache-tax) moves it too |
 | *Haiku: a refactor…* | who judged and why |
 | **Auto** | switches the judge on and off. Changing effort in the app yourself turns Auto off at your next message, for that chat only, and says so: you always win. `ultrathink` runs its message at xhigh and leaves Auto on |
 | **Improve** | rewrites the message in the prompt box into a clearer one, in about a second. It stays in the box for you to read, edit and send; the button becomes **Undo**. When an alert takes the bar's place, the button sits under it |

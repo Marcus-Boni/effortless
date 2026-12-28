@@ -1599,6 +1599,7 @@ async function compactWindowFor($: EngineInterface, context: { tokens?: number; 
 
 async function checkSwamp($: EngineInterface) {
   const usage = await $.session.usage()
+  await cacheKept($, usage.promptCache?.expiresAt)
   const rateLimits = usage.rateLimits
   const context = contextAgainst(usage.context, await compactWindowFor($, usage.context))
   const preview = await previewPercent($)
@@ -1650,6 +1651,16 @@ async function showCache($: EngineInterface) {
   await update($, cacheLeft, () => minutes)
   // Going cold or warm adds or removes the band above the prompt; the desktop app redraws that site only when asked.
   if ((minutes === 0) !== (was === 0)) $.ui.invalidate('ui.render')
+}
+
+/** The app's own expiry moves with every request, one this mod never sees included: another mod's keep-warm ping (cache-tax)
+ * renewed the cache while the countdown here ran on to "Chat went cold". Only ever later, and only on a running countdown:
+ * compacting stops it (0) until the next response, and /effortless cold is a test. */
+async function cacheKept($: EngineInterface, expiresAt: number | undefined) {
+  if (coldForced || cacheExpires === 0 || expiresAt === undefined || expiresAt <= cacheExpires) return
+  cacheExpires = expiresAt
+  await rememberCache($)
+  await showCache($)
 }
 
 /** Minutes left, rounded up, so "1" means under a minute and 0 means cold. */
@@ -2034,6 +2045,32 @@ async function saveSetting($: EngineInterface, field: keyof typeof SETTING_FIELD
 
 /** How long the "Settings saved" card stays above the prompt. */
 const SAVED_CARD_MS = 2500
+let savedAt: number | null = null
+let pickingUp = false
+/** What a save or an "open settings" left in the store for the copy that draws next. Beside the draw, never awaited by
+ * it: while a chat opens a store read can take seconds, and it kept the band away long after the other mods' rows. */
+async function pickUpStored($: EngineInterface) {
+  if (pickingUp) return
+  pickingUp = true
+  try {
+    const [asked, saved] = await Promise.all([
+      $.store.get('openSettingsAt') as Promise<{ at: number; session?: string } | null>,
+      $.store.get('settingsSavedAt'),
+    ])
+    if (typeof saved === 'number' && saved !== savedAt) {
+      savedAt = saved
+      if ((await $.clock.now()) - saved < SAVED_CARD_MS) $.ui.invalidate('ui.render')
+    }
+    if (typeof asked?.at !== 'number' || asked.session !== (await $.session.id().catch(() => ''))) return
+    await $.store.set('openSettingsAt', null)
+    if (Date.now() - asked.at < 60_000 && !(await read($, settingsOpen))) {
+      await update($, settingsOpen, () => true)
+      $.ui.invalidate('ui.render')
+    }
+  } finally {
+    pickingUp = false
+  }
+}
 /** The card after Save: the bar's own colours, one line, nothing moving. */
 function savedCardTree($: EngineInterface, e: RenderInput<'AbovePrompt'>) {
   const { Box, Text } = themedEls($.ui.resolve(e))
@@ -2060,7 +2097,8 @@ async function saveDraft($: EngineInterface) {
   await update($, settingsDraft, () => ({}))
   await update($, settingsOpen, () => false)
   // Said by a card above the prompt, not a toast. Kept in the store: each setting written reloads the plugin.
-  await $.store.set('settingsSavedAt', await $.clock.now().catch(() => Date.now()))
+  savedAt = await $.clock.now().catch(() => Date.now())
+  await $.store.set('settingsSavedAt', savedAt)
   $.ui.invalidate('ui.render')
   await $.store.set('setupSave', changes)
   await drainSetupSave($)
@@ -4729,15 +4767,7 @@ Saved to ${out}.md and .json` }
       lastRenderBranch = 'stepped aside: the app has a survey in this spot'
       return nextIn(e)
     }
-    const asked = await $.store.get('openSettingsAt')
-    const askedHere =
-      asked && typeof asked === 'object' && (asked as { session?: string }).session === (await $.session.id().catch(() => ''))
-        ? (asked as { at: number }).at
-        : null
-    if (typeof askedHere === 'number') {
-      await $.store.set('openSettingsAt', null)
-      if (Date.now() - askedHere < 60_000 && !(await read($, settingsOpen))) await update($, settingsOpen, () => true)
-    }
+    void pickUpStored($).catch(() => undefined)
     lastRenderBranch = (await read($, settingsOpen)) ? 'drew the settings panel' : 'drew a band or nothing'
     const { Box, Text, Button, Svg, Link } = themedEls($.ui.resolve(e))
     // The settings panel: a branded header bar, then one compact row per setting, a dim hint at the end of each row.
@@ -5466,8 +5496,7 @@ Saved to ${out}.md and .json` }
     // A handoff or compact running or just done: said above the prompt, where it is seen at once.
     // A new version: offered, updating, or just updated (gone after UPDATED_CARD_MS or ✕). Desktop only; the terminal
     // has /effortless update.
-    const savedAt = (await $.store.get('settingsSavedAt').catch(() => null)) as number | null
-    if (typeof savedAt === 'number') {
+    if (savedAt !== null) {
       const since = (await $.clock.now().catch(() => Date.now())) - savedAt
       if (since >= 0 && since < SAVED_CARD_MS) {
         $.clock.after(SAVED_CARD_MS - since + 50, () => $.ui.invalidate('ui.render'))
