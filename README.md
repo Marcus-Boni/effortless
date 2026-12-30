@@ -98,7 +98,7 @@ new version in the chat you pressed it in, with nothing to type.
 
 Work that deserves more (or less) than the judge gives it? Write it in your own words in the plugin option `effortRules`, e.g. `A new feature: high. Bug fixes: medium.` Both judges follow it over their own rubric.
 
-**Improve** sends your draft, your last message and the end of the last reply to Haiku 5.5, and only when you press it. Haiku follows Anthropic's prompting guide and swaps vague words ("modern", "best practices") for the terms in [docs/VOCAB.md](docs/VOCAB.md), which you can edit. It adds no features, keeps links, @mentions and code word for word, leaves a clear message alone, and puts a blank such as `[which screen?]` where only you know the answer. `/effortless improve <text>` does the same from the command line.
+**Improve** sends your draft, your last message and the end of the last reply to Haiku 5.5, and only when you press it. Haiku follows Anthropic's prompting guide and swaps vague words ("modern", "best practices") for the terms in [docs/VOCAB.md](docs/VOCAB.md), which you can edit. It adds no features, keeps links, @mentions and code word for word, leaves a clear message alone, and puts a blank such as `[which screen?]` or `[who reads it, to decide what?]` where only you know the answer. For a whole screen or system it also asks for a review by a subagent that starts fresh, which costs more; for slowness it asks for a large gain, and for a "why" question to start from the raw data. `/effortless improve <text>` does the same from the command line.
 
 Prefer it quiet? Settings → Customize has a **Minimal** look with no bar. It also sets the **Appearance** (match Claude Code, dark or light) and the **Theme** (violet, Claude orange or cherry blossom).
 
