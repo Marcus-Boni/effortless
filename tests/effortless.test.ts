@@ -518,12 +518,31 @@ describe('improve', () => {
     expect(lostInRewrite(draft, 'nada')).toEqual(['@src/a.ts', '`npm test`', 'https://x.dev/a', '[Pasted text #1 +20 lines]'])
   })
 
-  test('a Portuguese "no README" reaches Haiku as "em README"; quotes and other languages go as typed', () => {
-    expect(readableDraft('no README, corrige o erro de digitação')).toBe('em README, corrige o erro de digitação')
-    expect(readableDraft('No dashboard, ajusta a cor do gráfico')).toBe('Em dashboard, ajusta a cor do gráfico')
-    expect(readableDraft('no `README.md`, troca o texto "no results" por "nada"')).toBe('em `README.md`, troca o texto "no results" por "nada"')
-    expect(readableDraft('responde com no máximo 3 itens')).toBe('responde com no máximo 3 itens')
-    for (const other of ['no changes to the README, only fix the typo', 'el login no funciona, está roto']) expect(readableDraft(other)).toBe(other)
+  test('a Portuguese draft opening "no README" reaches Haiku as "em README", and every other "no" goes as typed', () => {
+    for (const [typed, read] of [
+      ['no README, corrige o erro de digitação', 'em README, corrige o erro de digitação'],
+      ['No dashboard, ajusta a cor do gráfico', 'Em dashboard, ajusta a cor do gráfico'],
+      ['no README, corrige o link', 'em README, corrige o link'],
+      ['no header, ajusta o padding', 'em header, ajusta o padding'],
+      ['no Makefile, inclui um alvo de lint', 'em Makefile, inclui um alvo de lint'],
+      ['no hook useAuth, trata o token expirado', 'em hook useAuth, trata o token expirado'],
+      ['no `README.md`, troca o texto "no results" por "nada"', 'em `README.md`, troca o texto "no results" por "nada"'],
+    ] as const) expect(readableDraft(typed)).toBe(read)
+    for (const typed of [
+      'no changes to the README, only fix the typo',
+      'no changes to João\'s module',
+      'no façade, call the client directly',
+      'make the heading 2em with no underline',
+      'wrap the title in <em>, no bold',
+      'no funciona el login, está roto',
+      'no ajusta a la pantalla',
+      'troca o texto \'no results\' por \'nada\'',
+      'o build falha com No such file or directory, corrige',
+      'No such file or directory, corrige o build',
+      'no máximo 3 itens na tela',
+      'no o(n^2) loops in the sort',
+      'no os imports, use pathlib and the standard library',
+    ]) expect(readableDraft(typed)).toBe(typed)
   })
 })
 

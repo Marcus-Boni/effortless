@@ -1179,17 +1179,21 @@ export function lostInRewrite(draft: string, rewrite: string): string[] {
   return [...new Set(exact)].filter(part => !rewrite.includes(part))
 }
 
-// An accent or a word that neither English nor Spanish has; the "com" of an address does not count.
-const PORTUGUESE = /[ãõç]|(?<![\p{L}.'])(não|pra|um|uma|com|em|erro|cor|tela|arquivo|chave|você|tá|troca|sobe)(?!\p{L})/iu
+// Words of Portuguese that English does not write ("em", "com", a capitalised name and "façade" must not count), and
+// words that show another language: Spanish writes "o" too, as "or".
+const PORTUGUESE = /(?<![\p{L}\p{N}.'-])(\p{Ll}*[ãõ]\p{Ll}*|faça|pra|o|os|um|uma|é|erro|você|tá|arruma|troca|sobe|arquivo|chave|cor|tela)(?![\p{L}\p{N}('-])/u
+const NOT_PORTUGUESE = /(?<!\p{L})(the|and|to|el|la|los|las|y)(?!\p{L})/iu
 
-/** The draft as Haiku reads it. It takes the Portuguese "no README" (in the README) for the English "no README", which
- *  turns the request around, so it is given "em README". Quotes and code stay as typed. */
-// shortcut: a Portuguese draft with none of those words goes as typed; add the word when one is misread.
+/** The draft as Haiku reads it. It takes a Portuguese draft opening "no README" (in the README) for the English "no
+ *  README", which turns the request around, so it is given "em README". */
+// shortcut: only the opening "no" of a draft with one of those words; anything else goes as typed, as a wrong swap
+// turns an English "no" around. Widen when another misread shows up.
 export function readableDraft(draft: string): string {
-  if (!PORTUGUESE.test(draft)) return draft
+  const prose = draft.replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”|'[^'\n]*'/g, ' ')
+  if (!PORTUGUESE.test(prose) || NOT_PORTUGUESE.test(prose)) return draft
   return draft.replace(
-    /(```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”)|(?<![\p{L}\w.-])(n)o (?!(?:máximo|mínimo|entanto|momento|final|fim)(?!\p{L}))(?=[\w.@`])/giu,
-    (_, kept, n) => kept ?? (n === 'N' ? 'Em ' : 'em '),
+    /^(\s*)(n)o (?!(?:such|máximo|mínimo|entanto|momento|final|fim)(?!\p{L}))(?=[\w.@`])/iu,
+    (_, space, n) => space + (n === 'N' ? 'Em ' : 'em '),
   )
 }
 
