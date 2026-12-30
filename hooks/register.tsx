@@ -1179,6 +1179,20 @@ export function lostInRewrite(draft: string, rewrite: string): string[] {
   return [...new Set(exact)].filter(part => !rewrite.includes(part))
 }
 
+// An accent or a word that neither English nor Spanish has; the "com" of an address does not count.
+const PORTUGUESE = /[ãõç]|(?<![\p{L}.'])(não|pra|um|uma|com|em|erro|cor|tela|arquivo|chave|você|tá|troca|sobe)(?!\p{L})/iu
+
+/** The draft as Haiku reads it. It takes the Portuguese "no README" (in the README) for the English "no README", which
+ *  turns the request around, so it is given "em README". Quotes and code stay as typed. */
+// shortcut: a Portuguese draft with none of those words goes as typed; add the word when one is misread.
+export function readableDraft(draft: string): string {
+  if (!PORTUGUESE.test(draft)) return draft
+  return draft.replace(
+    /(```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”)|(?<![\p{L}\w.-])(n)o (?!(?:máximo|mínimo|entanto|momento|final|fim)(?!\p{L}))(?=[\w.@`])/giu,
+    (_, kept, n) => kept ?? (n === 'N' ? 'Em ' : 'em '),
+  )
+}
+
 /** The better wording of a draft, or why there is none. */
 async function rewriteDraft($: EngineInterface, draft: string): Promise<{ text: string } | { fail: string }> {
   if (draft.length > IMPROVE_MAX_CHARS) return { fail: 'the text is too long to rewrite' }
@@ -1189,7 +1203,7 @@ async function rewriteDraft($: EngineInterface, draft: string): Promise<{ text: 
   const r = await $.model.complete({
     model: COMPACT_MODEL,
     system: `${IMPROVE_SYSTEM}\n\n<vocabulary>\n${vocabulary}\n</vocabulary>`,
-    prompt: `${context ? `<conversation_so_far>\n${context}\n</conversation_so_far>\n\n` : ''}<draft>\n${draft}\n</draft>\n\nRewrite the draft in the language the draft itself is written in.`,
+    prompt: `${context ? `<conversation_so_far>\n${context}\n</conversation_so_far>\n\n` : ''}<draft>\n${readableDraft(draft)}\n</draft>\n\nRewrite the draft in the language the draft itself is written in.`,
     maxTokens: 3000,
     effort: 'low',
     timeoutMs: 20_000,

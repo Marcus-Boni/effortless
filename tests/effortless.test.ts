@@ -1,7 +1,7 @@
 import { describe, expect, mock, test as baseTest } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
-import { helperFloor, lostInRewrite, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, contextAgainst, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, userText, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
+import { helperFloor, lostInRewrite, readableDraft, namedEffort, hotVisible, looksLikeRedo, REDO_STAY_PROMPTS, routeWorth, contextAgainst, syncPlan, tipped, bounded, handoffEvidence, parseHandoffAnswer, withJevKey, parseVerdict, capped, resetLabel, HANDOFF_PROMPT, handoffMessage, withAttachments, endsOnQuestion, keepsEffort, benchGrade, benchReport, judgeFailure, contextFrom, userText, readConfig, asSpent, cacheColor, cacheLabel, cacheClock, cacheSafe, cacheTtlOf, mostlyCached, isFollowUp, parseJevAnswer, parseJevKey, savedText, forkOutcome, setupNext, setupBack, setupCounter, dashboardLines, flashColor, handoffGlowStep, weighted, handoffLook, isNewer, latestRelease, updateSnoozed, updateFailure, claudeCandidates, noClaudeHint, compactTranscript, judgeGlowSvg, judgeGlowAt, judgeBrightnessAt, JUDGE_RISE_MS, JUDGE_FADE_MS, JUDGE_STEP_MS, JUDGE_PIECE_MS } from '../hooks/register'
 import { ART_COLUMNS, artFrame, artPixel, MOVING } from '../hooks/art'
 import { isLight, lightHex, lightProps, setLight, setTheme, themedEls, themedSvg, tint, tintHex } from '../hooks/theme'
 import { importsOf, moduleLinks, moduleOf, relPath, withTouch } from '../hooks/agents'
@@ -516,6 +516,14 @@ describe('improve', () => {
     const draft = 'veja @src/a.ts, `npm test`, https://x.dev/a e [Pasted text #1 +20 lines]; e-mail a@b.c'
     expect(lostInRewrite(draft, draft)).toEqual([])
     expect(lostInRewrite(draft, 'nada')).toEqual(['@src/a.ts', '`npm test`', 'https://x.dev/a', '[Pasted text #1 +20 lines]'])
+  })
+
+  test('a Portuguese "no README" reaches Haiku as "em README"; quotes and other languages go as typed', () => {
+    expect(readableDraft('no README, corrige o erro de digitação')).toBe('em README, corrige o erro de digitação')
+    expect(readableDraft('No dashboard, ajusta a cor do gráfico')).toBe('Em dashboard, ajusta a cor do gráfico')
+    expect(readableDraft('no `README.md`, troca o texto "no results" por "nada"')).toBe('em `README.md`, troca o texto "no results" por "nada"')
+    expect(readableDraft('responde com no máximo 3 itens')).toBe('responde com no máximo 3 itens')
+    for (const other of ['no changes to the README, only fix the typo', 'el login no funciona, está roto']) expect(readableDraft(other)).toBe(other)
   })
 })
 
